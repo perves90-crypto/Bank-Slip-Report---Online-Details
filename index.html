@@ -28,6 +28,7 @@
 <nav class="tabs">
  <button class="tab active" data-tab="entry">Payment Entry</button>
  <button class="tab" data-tab="reports">Reports & Export</button>
+ <button class="tab" data-tab="masters">Master Data</button>
  <button class="tab" data-tab="access">Roles & Access</button>
 </nav>
 <section id="entry" class="page">
@@ -77,6 +78,22 @@
  </div>
  <div class="panel"><h2>Payment Records</h2><div class="tablewrap"><table><thead><tr><th>Date</th><th>Dealer</th><th>Code</th><th>Area</th><th>Amount</th><th>Bank</th><th>Mode</th><th>Submitted By</th></tr></thead><tbody id="paymentRows"><tr><td colspan="8" class="empty">এখনো কোনো Payment Entry নেই</td></tr></tbody></table></div></div>
 </section>
+<section id="masters" class="page hide">
+ <div class="panel">
+  <h2>Distributor Master</h2>
+  <p class="muted">Excel Upload করলে পুরোনো Master-এর সঙ্গে Code মিলিয়ে Update হবে। Distributor Code অবশ্যই Unique হতে হবে। কলাম: Distributor Code, Dealer Name, Region, Area, Zone, DB Point, Mobile.</p>
+  <div class="actions"><input id="distributorExcel" type="file" accept=".xlsx,.xls"><button class="btn" id="uploadDistributor">Upload Distributor Excel</button><button class="btn secondary" id="downloadDistributor">Download Distributor Master</button></div>
+  <div id="distributorStatus" class="status muted"></div>
+  <div class="tablewrap"><table><thead><tr><th>Code</th><th>Dealer Name</th><th>Region</th><th>Area</th><th>Zone</th><th>DB Point</th><th>Mobile</th></tr></thead><tbody id="distributorRows"></tbody></table></div>
+ </div>
+ <div class="panel">
+  <h2>Employee Master</h2>
+  <p class="muted">কলাম: Employee ID, Employee Name, Mobile, Role (DB/SO/ASM/RSM/Admin), Region, Area, Assigned Distributors, Status (Active/Inactive). এটি Local Master; Login বা Access Control তৈরি করে না।</p>
+  <div class="actions"><input id="employeeExcel" type="file" accept=".xlsx,.xls"><button class="btn" id="uploadEmployee">Upload Employee Excel</button><button class="btn secondary" id="downloadEmployee">Download Employee Master</button></div>
+  <div id="employeeStatus" class="status muted"></div>
+  <div class="tablewrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Mobile</th><th>Role</th><th>Region</th><th>Area</th><th>Assigned Distributors</th><th>Status</th></tr></thead><tbody id="employeeRows"></tbody></table></div>
+ </div>
+</section>
 <section id="access" class="page hide">
  <div class="panel"><h2>Role-Based Access — Planned</h2><p class="muted">Production সংস্করণে প্রতিটি Role-এর Scope Database Security Rules দিয়ে নিয়ন্ত্রণ করা হবে। এই UI তালিকাটি এখন তথ্যগত।</p>
  <div class="tablewrap"><table><thead><tr><th>Role</th><th>Report Scope</th><th>Permission</th></tr></thead><tbody>
@@ -92,6 +109,13 @@
 <script>
 const $=id=>document.getElementById(id);
 const STORE="db_payment_preview_records_v1";
+const DIST_STORE="db_payment_distributor_master_v1";
+const EMP_STORE="db_payment_employee_master_v1";
+let distributors=loadMaster(DIST_STORE),employees=loadMaster(EMP_STORE);
+function loadMaster(key){try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?v:[]}catch{return []}}
+function saveMasters(){localStorage.setItem(DIST_STORE,JSON.stringify(distributors));localStorage.setItem(EMP_STORE,JSON.stringify(employees));renderMasters()}
+function norm(v){return String(v??"").trim().toLowerCase()}
+function cell(row,headers,...names){for(const n of names){const i=headers.findIndex(h=>norm(h)===norm(n));if(i>=0)return String(row.getCell(i+1).text||"").trim()}return ""}
 const SLIP_DB="db_payment_slips_v1";
 function slipDB(){return new Promise((resolve,reject)=>{const q=indexedDB.open(SLIP_DB,1);q.onupgradeneeded=()=>q.result.createObjectStore("slips");q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)})}
 async function saveSlip(id,file){const db=await slipDB();return new Promise((resolve,reject)=>{const tx=db.transaction("slips","readwrite");tx.objectStore("slips").put(file,id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}
@@ -144,7 +168,7 @@ $("backupBtn").addEventListener("click",async()=>{
  try{
   const slips=[];
   for(const r of records){if(r.id){const image=await getSlip(r.id);if(image)slips.push({id:r.id,name:r.slipFileName||"",type:image.type,data:await blobToDataURL(image)})}}
-  const payload={app:"DB Payment Management",version:2,exportedAt:new Date().toISOString(),records,slips};
+  const payload={app:"DB Payment Management",version:3,exportedAt:new Date().toISOString(),records,slips,distributors,employees};
   const blob=new Blob([JSON.stringify(payload)],{type:"application/json"});
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;
   a.download="db-payment-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -160,13 +184,15 @@ $("restoreFile").addEventListener("change",async e=>{
   const parsed=JSON.parse(await file.text());
   const incoming=Array.isArray(parsed)?parsed:parsed.records;
   const incomingSlips=Array.isArray(parsed.slips)?parsed.slips:[];
+  const incomingDistributors=Array.isArray(parsed.distributors)?parsed.distributors:distributors;
+  const incomingEmployees=Array.isArray(parsed.employees)?parsed.employees:employees;
   if(!Array.isArray(incoming))throw new Error("Backup ফাইলে records তালিকা পাওয়া যায়নি।");
   const valid=incoming.every(x=>x&&typeof x==="object"&&!Array.isArray(x)&&typeof x.paymentDate==="string"&&typeof x.distributorCode==="string"&&Number.isFinite(Number(x.bankAmount)));
   if(!valid)throw new Error("Backup ফাইলের তথ্য সঠিক নয় বা অসম্পূর্ণ।");
   if(!confirm("বর্তমান "+records.length+"টি Record-এর পরিবর্তে Backup-এর "+incoming.length+"টি Record এবং "+incomingSlips.length+"টি Slip Image Restore হবে। এগোবেন?"))return;
   const db=await slipDB();
   await new Promise((resolve,reject)=>{const tx=db.transaction("slips","readwrite");const store=tx.objectStore("slips");store.clear();for(const item of incomingSlips){if(!item||typeof item.id!=="string"||typeof item.data!=="string")throw new Error("Backup-এর Slip Image Data সঠিক নয়।");store.put(dataURLToBlob(item.data),item.id)}tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Slip Restore বাতিল হয়েছে"))});
-  localStorage.setItem(STORE,JSON.stringify(incoming));records=incoming;render();
+  localStorage.setItem(STORE,JSON.stringify(incoming));records=incoming;distributors=incomingDistributors;employees=incomingEmployees;saveMasters();render();
   $("backupStatus").textContent=incoming.length+"টি Payment Record এবং "+incomingSlips.length+"টি Slip Image সফলভাবে Restore হয়েছে।";
   $("backupStatus").className="status good";
  }catch(err){$("backupStatus").textContent="Restore করা যায়নি: "+err.message;$("backupStatus").className="status bad"}
@@ -187,6 +213,45 @@ async function exportExcel(includeSlip){
 }
 $("exportWithSlipBtn").addEventListener("click",()=>exportExcel(true).catch(e=>{console.error(e);alert("Excel তৈরি করা যায়নি: "+e.message)}));
 $("exportWithoutSlipBtn").addEventListener("click",()=>exportExcel(false).catch(e=>{console.error(e);alert("Excel তৈরি করা যায়নি: "+e.message)}));
+renderMasters();
+
+// Master Data: Excel import/export and local lookup
+async function importMaster(file,type){
+ if(!file)throw new Error("আগে Excel ফাইল নির্বাচন করুন।");
+ if(!window.ExcelJS)throw new Error("Excel Library লোড হয়নি।");
+ const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());const ws=wb.worksheets[0];if(!ws)throw new Error("Excel Sheet পাওয়া যায়নি।");
+ const headers=[];ws.getRow(1).eachCell((c,i)=>headers[i-1]=String(c.text||"").trim());
+ const out=[];
+ for(let n=2;n<=ws.rowCount;n++){const row=ws.getRow(n);if(type==="distributor"){
+  const item={distributorCode:cell(row,headers,"Distributor Code","Code","DB Code"),dealerName:cell(row,headers,"Dealer Name","Distributor Name","DB Name"),region:cell(row,headers,"Region"),area:cell(row,headers,"Area"),zone:cell(row,headers,"Zone"),dbPoint:cell(row,headers,"DB Point","Point"),mobile:cell(row,headers,"Mobile","Phone")};
+  if(item.distributorCode)out.push(item);
+ }else{
+  const item={employeeId:cell(row,headers,"Employee ID","Employee Code","ID"),employeeName:cell(row,headers,"Employee Name","Name"),mobile:cell(row,headers,"Mobile","Phone"),role:cell(row,headers,"Role").toUpperCase(),region:cell(row,headers,"Region"),area:cell(row,headers,"Area"),assignedDistributors:cell(row,headers,"Assigned Distributors","Distributor Codes","DB Codes"),status:cell(row,headers,"Status")||"Active"};
+  if(item.employeeId)out.push(item);
+ }}
+ if(!out.length)throw new Error("কোনো বৈধ Data পাওয়া যায়নি। Header নাম যাচাই করুন।");
+ const keys=type==="distributor"?out.map(x=>x.distributorCode):out.map(x=>x.employeeId);
+ if(new Set(keys.map(norm)).size!==keys.length)throw new Error("Excel ফাইলে Duplicate Code/Employee ID আছে।");
+ if(type==="distributor"){const map=new Map(distributors.map(x=>[norm(x.distributorCode),x]));out.forEach(x=>map.set(norm(x.distributorCode),x));distributors=[...map.values()]}
+ else{const allowed=["DB","SO","ASM","RSM","ADMIN"];for(const x of out){if(!allowed.includes(x.role))throw new Error("অবৈধ Role: "+x.role+". DB/SO/ASM/RSM/ADMIN ব্যবহার করুন।");if(!["ACTIVE","INACTIVE"].includes(x.status.toUpperCase()))throw new Error("Status শুধু Active অথবা Inactive হবে।")}const map=new Map(employees.map(x=>[norm(x.employeeId),x]));out.forEach(x=>map.set(norm(x.employeeId),x));employees=[...map.values()]}
+ saveMasters();return out.length;
+}
+async function exportMaster(type){
+ const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(type==="distributor"?"Distributor Master":"Employee Master");
+ const rows=type==="distributor"?[["Distributor Code","Dealer Name","Region","Area","Zone","DB Point","Mobile"],...distributors.map(x=>[x.distributorCode,x.dealerName,x.region,x.area,x.zone,x.dbPoint,x.mobile])]:[["Employee ID","Employee Name","Mobile","Role","Region","Area","Assigned Distributors","Status"],...employees.map(x=>[x.employeeId,x.employeeName,x.mobile,x.role,x.region,x.area,x.assignedDistributors,x.status])];
+ rows.forEach(r=>ws.addRow(r));ws.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};ws.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176B87"}};ws.columns=rows[0].map((_,i)=>({width:i===1?24:20}));
+ const b=await wb.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([b],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})),a=document.createElement("a");a.href=url;a.download=type+"-master.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function renderMasters(){
+ $("distributorRows").innerHTML=distributors.length?distributors.map(x=>"<tr><td>"+esc(x.distributorCode)+"</td><td>"+esc(x.dealerName)+"</td><td>"+esc(x.region)+"</td><td>"+esc(x.area)+"</td><td>"+esc(x.zone)+"</td><td>"+esc(x.dbPoint)+"</td><td>"+esc(x.mobile)+"</td></tr>").join(""):'<tr><td colspan="7" class="empty">Distributor Master খালি</td></tr>';
+ $("employeeRows").innerHTML=employees.length?employees.map(x=>"<tr><td>"+esc(x.employeeId)+"</td><td>"+esc(x.employeeName)+"</td><td>"+esc(x.mobile)+"</td><td>"+esc(x.role)+"</td><td>"+esc(x.region)+"</td><td>"+esc(x.area)+"</td><td>"+esc(x.assignedDistributors)+"</td><td>"+esc(x.status)+"</td></tr>").join(""):'<tr><td colspan="8" class="empty">Employee Master খালি</td></tr>';
+}
+$("uploadDistributor").addEventListener("click",async()=>{try{const n=await importMaster($("distributorExcel").files[0],"distributor");$("distributorStatus").textContent=n+"টি Distributor row import/update হয়েছে।";$("distributorStatus").className="status good"}catch(e){$("distributorStatus").textContent=e.message;$("distributorStatus").className="status bad"}});
+$("uploadEmployee").addEventListener("click",async()=>{try{const n=await importMaster($("employeeExcel").files[0],"employee");$("employeeStatus").textContent=n+"টি Employee row import/update হয়েছে।";$("employeeStatus").className="status good"}catch(e){$("employeeStatus").textContent=e.message;$("employeeStatus").className="status bad"}});
+$("downloadDistributor").addEventListener("click",()=>exportMaster("distributor"));
+$("downloadEmployee").addEventListener("click",()=>exportMaster("employee"));
+$("distributorCode").addEventListener("change",()=>{const x=distributors.find(d=>norm(d.distributorCode)===norm($("distributorCode").value));if(x){$("dealerName").value=x.dealerName||"";$("region").value=x.region||"";$("area").value=x.area||"";$("zone").value=x.zone||"";$("parseStatus").textContent="Distributor Master থেকে তথ্য Auto Fill হয়েছে।";$("parseStatus").className="status good"}else if($("distributorCode").value.trim()){$("parseStatus").textContent="এই Distributor Code Master-এ পাওয়া যায়নি।";$("parseStatus").className="status bad"}});
+
 render();
 </script>
 </body>
