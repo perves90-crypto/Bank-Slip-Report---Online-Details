@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102a43">
+<title>DB Payment | Bank Payment Management</title>
+<style>
+:root{font-family:Inter,system-ui,-apple-system,"Noto Sans Bengali",sans-serif;color:#172b4d;background:#f3f6fb;font-synthesis:none}
+*{box-sizing:border-box}body{margin:0}.top{background:linear-gradient(120deg,#102a43,#176b87);color:white;padding:22px max(18px,calc((100% - 1180px)/2));box-shadow:0 5px 20px #102a4320}
+.brand{font-size:22px;font-weight:800;letter-spacing:.3px}.sub{font-size:12px;opacity:.8;margin-top:5px}.wrap{max-width:1180px;margin:24px auto;padding:0 16px}.notice{background:#fff7df;border:1px solid #f3d58b;color:#79520a;padding:12px 14px;border-radius:10px;font-size:13px;margin-bottom:18px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.tab{border:1px solid #d8e1ec;background:white;padding:10px 15px;border-radius:9px;font-weight:650;color:#40536b;cursor:pointer}.tab.active{background:#176b87;color:white;border-color:#176b87}
+.panel{background:white;border:1px solid #e2e9f1;border-radius:14px;padding:20px;box-shadow:0 4px 18px #102a4308;margin-bottom:16px}.panel h2{font-size:18px;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.field{display:flex;flex-direction:column;gap:6px}.field.wide{grid-column:1/-1}label{font-size:12px;font-weight:700;color:#52657c}input,select,textarea{font:inherit;border:1px solid #cbd6e2;border-radius:8px;padding:10px 11px;min-width:0;background:#fff;color:#172b4d}textarea{min-height:120px;resize:vertical}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.btn{border:0;border-radius:8px;padding:10px 15px;font-weight:700;cursor:pointer;background:#176b87;color:white}.btn.secondary{background:#e9f0f5;color:#24435a}.btn.green{background:#16835d}.btn:disabled{opacity:.5;cursor:not-allowed}.muted{font-size:12px;color:#73849a}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}.stat{background:white;border:1px solid #e2e9f1;border-radius:12px;padding:15px}.stat small{color:#728197}.stat strong{display:block;font-size:23px;margin-top:5px}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:760px;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e9eef4;white-space:nowrap}th{background:#f6f9fc;color:#52657c}.empty{text-align:center;color:#8291a3;padding:24px}.hide{display:none}.status{font-size:12px;margin-top:10px}.good{color:#12805c}.bad{color:#bd3b3b}
+@media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:1fr 1fr}.panel{padding:15px}.wrap{margin:15px auto}}
+@media(max-width:480px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.brand{font-size:19px}}
+</style>
+</head>
+<body>
+<header class="top"><div class="brand">DB PAYMENT MANAGEMENT</div><div class="sub">DISTRIBUTOR BANK PAYMENT • ONLINE DETAILS & REPORTS</div></header>
+<main class="wrap">
+<div class="notice"><b>প্রাথমিক Prototype:</b> এই সংস্করণে তথ্য শুধু এই Browser-এ সংরক্ষিত হয়। Firebase Login, Cloud Database, Bank Slip Upload ও Role-based Security এখনো সংযুক্ত নয়। বাস্তব পেমেন্ট ব্যবহারের আগে এগুলো যুক্ত করতে হবে।</div>
+<div class="stats">
+ <div class="stat"><small>মোট এন্ট্রি</small><strong id="totalCount">0</strong></div>
+ <div class="stat"><small>মোট ব্যাংক Amount</small><strong id="totalAmount">৳0</strong></div>
+ <div class="stat"><small>আজকের এন্ট্রি</small><strong id="todayCount">0</strong></div>
+</div>
+<nav class="tabs">
+ <button class="tab active" data-tab="entry">Payment Entry</button>
+ <button class="tab" data-tab="reports">Reports & Export</button>
+ <button class="tab" data-tab="access">Roles & Access</button>
+</nav>
+<section id="entry" class="page">
+ <div class="panel">
+  <h2>১. WhatsApp Message Paste করুন</h2>
+  <div class="field"><label>সম্পূর্ণ Payment Message</label><textarea id="pasteBox" placeholder="Date:02-12-26&#10;Area: Phulpur&#10;Zone: Phulpur&#10;Dealer Name:Faruq Enterprise&#10;Distributor Code: 9572254&#10;Bank Amount:70000&#10;Bank Name: PBL(H&S)&#10;Branch Name: Phulpur&#10;Mode of Payment: Online"></textarea></div>
+  <div class="actions"><button class="btn" id="parseBtn">Auto Detect Information</button><button class="btn secondary" id="clearPaste">Clear</button></div>
+  <div id="parseStatus" class="status muted">Paste করা মেসেজ থেকে তথ্য শনাক্ত হবে। শনাক্ত করা তথ্য Submit করার আগে যাচাই করুন।</div>
+ </div>
+ <div class="panel">
+  <h2>২. Payment Information যাচাই করুন</h2>
+  <form id="paymentForm">
+   <div class="grid">
+    <div class="field"><label>Payment Date *</label><input id="paymentDate" type="date" required></div>
+    <div class="field"><label>Region</label><input id="region" placeholder="Region"></div>
+    <div class="field"><label>Area</label><input id="area" placeholder="Area"></div>
+    <div class="field"><label>Zone</label><input id="zone" placeholder="Zone"></div>
+    <div class="field"><label>Dealer Name *</label><input id="dealerName" required placeholder="Dealer Name"></div>
+    <div class="field"><label>Distributor Code *</label><input id="distributorCode" required inputmode="numeric" placeholder="Distributor Code"></div>
+    <div class="field"><label>Bank Amount (৳) *</label><input id="bankAmount" required type="number" min="0.01" step="0.01" placeholder="0.00"></div>
+    <div class="field"><label>Bank Name</label><input id="bankName" placeholder="Bank Name"></div>
+    <div class="field"><label>Branch Name</label><input id="branchName" placeholder="Branch Name"></div>
+    <div class="field"><label>Mode of Payment</label><select id="paymentMode"><option value="">Select Mode</option><option>Online</option><option>Cash</option><option>Cheque</option><option>Other</option></select></div>
+    <div class="field"><label>Bank Slip (Image/PDF)</label><input id="slipFile" type="file" accept="image/*,.pdf"><span class="muted">Prototype-এ ফাইলটি Upload হয় না।</span></div>
+    <div class="field"><label>Submitted By</label><input id="submittedBy" placeholder="Employee ID / Name"></div>
+   </div>
+   <div class="actions"><button class="btn green" type="submit">Save Payment (Local Preview)</button><button class="btn secondary" type="reset">Reset Form</button></div>
+   <div id="saveStatus" class="status muted"></div>
+  </form>
+ </div>
+</section>
+<section id="reports" class="page hide">
+ <div class="panel">
+  <h2>Payment Reports</h2>
+  <div class="grid">
+   <div class="field"><label>From Date</label><input id="fromDate" type="date"></div>
+   <div class="field"><label>To Date</label><input id="toDate" type="date"></div>
+   <div class="field"><label>Distributor Code</label><input id="filterCode" placeholder="All Distributors"></div>
+  </div>
+  <div class="actions"><button class="btn" id="filterBtn">Apply Filter</button><button class="btn secondary" id="resetFilter">Reset</button><button class="btn green" id="exportBtn">Export CSV</button></div>
+ </div>
+ <div class="panel"><h2>Payment Records</h2><div class="tablewrap"><table><thead><tr><th>Date</th><th>Dealer</th><th>Code</th><th>Area</th><th>Amount</th><th>Bank</th><th>Mode</th><th>Submitted By</th></tr></thead><tbody id="paymentRows"><tr><td colspan="8" class="empty">এখনো কোনো Payment Entry নেই</td></tr></tbody></table></div></div>
+</section>
+<section id="access" class="page hide">
+ <div class="panel"><h2>Role-Based Access — Planned</h2><p class="muted">Production সংস্করণে প্রতিটি Role-এর Scope Database Security Rules দিয়ে নিয়ন্ত্রণ করা হবে। এই UI তালিকাটি এখন তথ্যগত।</p>
+ <div class="tablewrap"><table><thead><tr><th>Role</th><th>Report Scope</th><th>Permission</th></tr></thead><tbody>
+ <tr><td>Admin</td><td>National / All Bangladesh</td><td>All reports, master upload & management</td></tr>
+ <tr><td>RSM</td><td>Assigned Region</td><td>Region reports & export</td></tr>
+ <tr><td>ASM</td><td>Assigned Area</td><td>Area reports & export</td></tr>
+ <tr><td>SO</td><td>Assigned Distributors</td><td>Assigned DB reports & export</td></tr>
+ <tr><td>DB</td><td>Own Distributor Code</td><td>Own payment entry & report</td></tr>
+ </tbody></table></div></div>
+</section>
+<footer class="muted" style="text-align:center;padding:14px">DB Payment Management • Development Preview</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const STORE="db_payment_preview_records_v1";
+let records=load();
+function load(){try{return JSON.parse(localStorage.getItem(STORE)||"[]")}catch{return []}}
+function persist(){localStorage.setItem(STORE,JSON.stringify(records));render()}
+function dateISO(v){if(!v)return "";let m=v.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})$/);if(m){let y=m[3].length===2?"20"+m[3]:m[3];return y+"-"+m[2].padStart(2,"0")+"-"+m[1].padStart(2,"0")}return v}
+function parseMessage(s){
+ const lines=s.split(/\r?\n/);const out={};
+ const aliases={
+ paymentDate:["date","payment date","transaction date"],region:["region"],area:["area"],zone:["zone"],dealerName:["dealer name","db name","distributor name"],distributorCode:["distributor code","db code","dealer code"],bankAmount:["bank amount","amount","deposit amount"],bankName:["bank name"],branchName:["branch name","branch"],paymentMode:["mode of payment","payment mode","mode"],submittedBy:["submitted by","employee id"]
+ };
+ for(const line of lines){const p=line.match(/^\s*([^:：]+)\s*[:：]\s*(.*?)\s*$/);if(!p)continue;const k=p[1].trim().toLowerCase();for(const [field,names] of Object.entries(aliases)){if(names.includes(k)&&p[2])out[field]=p[2].trim()}}
+ if(out.paymentDate)out.paymentDate=dateISO(out.paymentDate);
+ if(out.bankAmount)out.bankAmount=out.bankAmount.replace(/[৳,\s]/g,"");
+ if(out.paymentMode){let m=out.paymentMode.toLowerCase();out.paymentMode=m.includes("online")?"Online":m.includes("cash")?"Cash":m.includes("cheque")?"Cheque":out.paymentMode}
+ return out;
+}
+$("parseBtn").addEventListener("click",()=>{const s=$("pasteBox").value.trim();if(!s){$("parseStatus").textContent="আগে Payment Message Paste করুন।";$("parseStatus").className="status bad";return}
+ const data=parseMessage(s);let count=0;for(const [k,v] of Object.entries(data)){if($(k)){ $(k).value=v;count++}}
+ $("parseStatus").textContent=count?count+"টি Field শনাক্ত হয়েছে। Submit করার আগে তথ্য যাচাই করুন।":"কোনো পরিচিত Field শনাক্ত হয়নি। Label ও Colon (:) যাচাই করুন।";
+ $("parseStatus").className="status "+(count?"good":"bad");
+});
+$("clearPaste").addEventListener("click",()=>{$("pasteBox").value="";$("parseStatus").textContent="Message cleared.";});
+$("paymentForm").addEventListener("submit",e=>{e.preventDefault();const d=Object.fromEntries(["paymentDate","region","area","zone","dealerName","distributorCode","bankAmount","bankName","branchName","paymentMode","submittedBy"].map(k=>[k,$(k).value.trim()]));
+ d.bankAmount=Number(d.bankAmount);d.id=crypto.randomUUID?crypto.randomUUID():String(Date.now());d.savedAt=new Date().toISOString();d.slipFileName=$("slipFile").files[0]?.name||"";
+ const dup=records.some(x=>x.paymentDate===d.paymentDate&&x.distributorCode===d.distributorCode&&x.bankAmount===d.bankAmount&&x.bankName.toLowerCase()===d.bankName.toLowerCase());
+ if(dup&&!confirm("একই Date + Distributor Code + Amount + Bank-এর Entry আছে। তারপরও Save করবেন?"))return;
+ records.unshift(d);persist();$("saveStatus").textContent="এই Browser-এ Payment Entry সংরক্ষিত হয়েছে। এটি Cloud-এ Upload হয়নি।";$("saveStatus").className="status good";e.target.reset();});
+function filtered(){const from=$("fromDate").value,to=$("toDate").value,code=$("filterCode").value.trim();return records.filter(r=>(!from||r.paymentDate>=from)&&(!to||r.paymentDate<=to)&&(!code||r.distributorCode.includes(code)))}
+function render(){const rows=filtered();$("totalCount").textContent=records.length;$("totalAmount").textContent="৳"+records.reduce((a,r)=>a+(Number(r.bankAmount)||0),0).toLocaleString("en-BD");const today=new Date().toISOString().slice(0,10);$("todayCount").textContent=records.filter(r=>r.paymentDate===today).length;
+ $("paymentRows").innerHTML=rows.length?rows.map(r=>"<tr><td>"+esc(r.paymentDate)+"</td><td>"+esc(r.dealerName)+"</td><td>"+esc(r.distributorCode)+"</td><td>"+esc(r.area)+"</td><td>৳"+Number(r.bankAmount).toLocaleString("en-BD")+"</td><td>"+esc(r.bankName)+"</td><td>"+esc(r.paymentMode)+"</td><td>"+esc(r.submittedBy)+"</td></tr>").join(""):'<tr><td colspan="8" class="empty">কোনো Payment Entry পাওয়া যায়নি</td></tr>'}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".page").forEach(x=>x.classList.toggle("hide",x.id!==b.dataset.tab));if(b.dataset.tab==="reports")render()}));
+$("filterBtn").addEventListener("click",render);$("resetFilter").addEventListener("click",()=>{$("fromDate").value="";$("toDate").value="";$("filterCode").value="";render()});
+$("exportBtn").addEventListener("click",()=>{const data=filtered();if(!data.length){alert("Export করার মতো কোনো Record নেই।");return}const cols=["paymentDate","region","area","zone","dealerName","distributorCode","bankAmount","bankName","branchName","paymentMode","submittedBy","slipFileName"];const csv=[cols.join(","),...data.map(r=>cols.map(k=>'"'+String(r[k]??"").replace(/"/g,'""')+'"').join(","))].join("\r\n");const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="bank-payment-report.csv";a.click();URL.revokeObjectURL(a.href)});
+render();
+</script>
+</body>
+</html>
