@@ -372,7 +372,7 @@ $("refreshStorageBtn").addEventListener("click",refreshStorageHealth);$("persist
 async function verifyBackupChecksum(payload){
  if(!payload||!payload.checksum)return {present:false,valid:true};
  if(payload.checksumAlgorithm!=="SHA-256"||typeof payload.checksum!=="string")return {present:true,valid:false};
- const copy={...payload};delete copy.checksum;delete copy.checksumAlgorithm;
+ const copy={...payload};delete copy.checksum;
  return {present:true,valid:(await hashText(JSON.stringify(copy)))===payload.checksum};
 }
 $("backupBtn").addEventListener("click",async()=>{
