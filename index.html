@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#102a43">
 <title>DB Payment | Bank Payment Management</title>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
 :root{font-family:Inter,system-ui,-apple-system,"Noto Sans Bengali",sans-serif;color:#172b4d;background:#f3f6fb;font-synthesis:none}
 *{box-sizing:border-box}body{margin:0}.top{background:linear-gradient(120deg,#102a43,#176b87);color:white;padding:22px max(18px,calc((100% - 1180px)/2));box-shadow:0 5px 20px #102a4320}
@@ -50,7 +51,7 @@
     <div class="field"><label>Bank Name</label><input id="bankName" placeholder="Bank Name"></div>
     <div class="field"><label>Branch Name</label><input id="branchName" placeholder="Branch Name"></div>
     <div class="field"><label>Mode of Payment</label><select id="paymentMode"><option value="">Select Mode</option><option>Online</option><option>Cash</option><option>Cheque</option><option>Other</option></select></div>
-    <div class="field"><label>Bank Slip (Image/PDF)</label><input id="slipFile" type="file" accept="image/*,.pdf"><span class="muted">Prototype-এ ফাইলটি Upload হয় না।</span></div>
+    <div class="field"><label>Bank Slip (JPG/PNG only)</label><input id="slipFile" type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png"><span class="muted">শুধু JPG/PNG ছবি গ্রহণযোগ্য। PDF গ্রহণ করা হবে না। ছবি এই Browser-এর IndexedDB-তে থাকবে।</span></div>
     <div class="field"><label>Submitted By</label><input id="submittedBy" placeholder="Employee ID / Name"></div>
    </div>
    <div class="actions"><button class="btn green" type="submit">Save Payment (Local Preview)</button><button class="btn secondary" type="reset">Reset Form</button></div>
@@ -66,7 +67,7 @@
    <div class="field"><label>To Date</label><input id="toDate" type="date"></div>
    <div class="field"><label>Distributor Code</label><input id="filterCode" placeholder="All Distributors"></div>
   </div>
-  <div class="actions"><button class="btn" id="filterBtn">Apply Filter</button><button class="btn secondary" id="resetFilter">Reset</button><button class="btn green" id="exportBtn">Export CSV</button></div>
+  <div class="actions"><button class="btn" id="filterBtn">Apply Filter</button><button class="btn secondary" id="resetFilter">Reset</button><button class="btn green" id="exportWithSlipBtn">Export Excel with Bank Slip</button><button class="btn" id="exportWithoutSlipBtn">Export Excel without Bank Slip</button></div>
   <div class="panel" style="margin-top:16px;margin-bottom:0;background:#f8fbfd">
    <h2>Local Backup & Restore</h2>
    <p class="muted">আপনার সব Payment Record JSON ফাইলে Backup নিন। পরে একই ফাইল দিয়ে এই Browser-এ Restore করতে পারবেন। Restore করলে বর্তমান রেকর্ড Replace হবে।</p>
@@ -91,6 +92,10 @@
 <script>
 const $=id=>document.getElementById(id);
 const STORE="db_payment_preview_records_v1";
+const SLIP_DB="db_payment_slips_v1";
+function slipDB(){return new Promise((resolve,reject)=>{const q=indexedDB.open(SLIP_DB,1);q.onupgradeneeded=()=>q.result.createObjectStore("slips");q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)})}
+async function saveSlip(id,file){const db=await slipDB();return new Promise((resolve,reject)=>{const tx=db.transaction("slips","readwrite");tx.objectStore("slips").put(file,id);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error)})}
+async function getSlip(id){const db=await slipDB();return new Promise((resolve,reject)=>{const q=db.transaction("slips").objectStore("slips").get(id);q.onsuccess=()=>resolve(q.result||null);q.onerror=()=>reject(q.error)})}
 let records=load();
 function load(){try{return JSON.parse(localStorage.getItem(STORE)||"[]")}catch{return []}}
 function persist(){localStorage.setItem(STORE,JSON.stringify(records));render()}
@@ -115,11 +120,14 @@ $("clearPaste").addEventListener("click",()=>{$("pasteBox").value="";$("parseSta
 $("paymentForm").addEventListener("submit",async e=>{e.preventDefault();const d=Object.fromEntries(["paymentDate","region","area","zone","dealerName","distributorCode","bankAmount","bankName","branchName","paymentMode","submittedBy"].map(k=>[k,$(k).value.trim()]));
  d.bankAmount=Number(d.bankAmount);d.id=crypto.randomUUID?crypto.randomUUID():String(Date.now());d.savedAt=new Date().toISOString();
  const slipFile=$("slipFile").files[0]||null;d.slipFileName=slipFile?.name||"";
+ if(slipFile&&!["image/jpeg","image/png"].includes(slipFile.type)){alert("শুধু JPG অথবা PNG Bank Slip গ্রহণযোগ্য। PDF/অন্য ফাইল গ্রহণ করা হবে না।");return}
+ if(slipFile&&slipFile.size>8*1024*1024){alert("Bank Slip ছবির সর্বোচ্চ সাইজ 8 MB।");return}
  try{d.slipFileHash=slipFile?await sha256File(slipFile):""}catch(err){$("saveStatus").textContent="স্লিপ ফাইল যাচাই করা যায়নি। আবার চেষ্টা করুন।";$("saveStatus").className="status bad";return}
  const sameSlip=!!d.slipFileHash&&records.some(x=>x.slipFileHash===d.slipFileHash);
  if(sameSlip){$("saveStatus").textContent="এই একই Bank Slip ফাইল আগে জমা হয়েছে। Duplicate Slip Block করা হয়েছে।";$("saveStatus").className="status bad";alert("একই Bank Slip ফাইল আগে জমা হয়েছে। এই এন্ট্রি Save করা যাবে না।");return}
  const dup=records.some(x=>x.paymentDate===d.paymentDate&&x.distributorCode===d.distributorCode&&x.bankAmount===d.bankAmount&&String(x.bankName||"").toLowerCase()===d.bankName.toLowerCase());
  if(dup&&!confirm("একই Date + Distributor Code + Amount + Bank-এর Entry আছে। তারপরও Save করবেন?"))return;
+ if(slipFile){try{await saveSlip(d.id,slipFile)}catch(err){$("saveStatus").textContent="স্লিপ লোকালি সংরক্ষণ করা যায়নি। Browser Storage পরীক্ষা করুন।";$("saveStatus").className="status bad";return}}
  records.unshift(d);persist();$("saveStatus").textContent="এই Browser-এ Payment Entry সংরক্ষিত হয়েছে। এটি Cloud-এ Upload হয়নি।";$("saveStatus").className="status good";e.target.reset();});
 async function sha256File(file){const buffer=await file.arrayBuffer();const digest=await crypto.subtle.digest("SHA-256",buffer);return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")}
 function filtered(){const from=$("fromDate").value,to=$("toDate").value,code=$("filterCode").value.trim();return records.filter(r=>(!from||r.paymentDate>=from)&&(!to||r.paymentDate<=to)&&(!code||r.distributorCode.includes(code)))}
@@ -153,7 +161,21 @@ $("restoreFile").addEventListener("change",async e=>{
  }catch(err){$("backupStatus").textContent="Restore করা যায়নি: "+err.message;$("backupStatus").className="status bad"}
  finally{e.target.value=""}
 });
-$("exportBtn").addEventListener("click",()=>{const data=filtered();if(!data.length){alert("Export করার মতো কোনো Record নেই।");return}const cols=["paymentDate","region","area","zone","dealerName","distributorCode","bankAmount","bankName","branchName","paymentMode","submittedBy","slipFileName"];const csv=[cols.join(","),...data.map(r=>cols.map(k=>'"'+String(r[k]??"").replace(/"/g,'""')+'"').join(","))].join("\r\n");const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="bank-payment-report.csv";a.click();URL.revokeObjectURL(a.href)});
+async function exportExcel(includeSlip){
+ const data=filtered();if(!data.length){alert("Export করার মতো কোনো Record নেই।");return}
+ if(!window.ExcelJS){alert("Excel Export Library লোড হয়নি। ইন্টারনেট সংযোগ দিয়ে পেজ Reload করুন।");return}
+ const wb=new ExcelJS.Workbook();const ws=wb.addWorksheet("Bank Payment");
+ const cols=[["Payment Date","paymentDate"],["Region","region"],["Area","area"],["Zone","zone"],["Dealer Name","dealerName"],["Distributor Code","distributorCode"],["Bank Amount","bankAmount"],["Bank Name","bankName"],["Branch Name","branchName"],["Payment Mode","paymentMode"],["Submitted By","submittedBy"]];
+ if(includeSlip)cols.push(["Bank Slip (JPG/PNG)","slip"]);
+ ws.columns=cols.map(([header,key])=>({header,key,width:key==="dealerName"?24:key==="slip"?24:18}));
+ data.forEach(r=>ws.addRow(Object.fromEntries(cols.filter(x=>x[1]!=="slip").map(([h,k])=>[k,r[k]??""]))));
+ ws.getColumn("bankAmount").numFmt='#,##0.00';
+ ws.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};ws.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176B87"}};
+ if(includeSlip){for(let i=0;i<data.length;i++){const file=await getSlip(data[i].id);const row=i+2;ws.getRow(row).height=82;if(file){const buffer=await file.arrayBuffer();const ext=file.type==="image/png"?"png":"jpeg";const imageId=wb.addImage({buffer,extension:ext});ws.addImage(imageId,{tl:{col:11,row:row-1},br:{col:12,row:row}})}else{ws.getCell(row,12).value="No image"}}}
+ ws.views=[{state:"frozen",ySplit:1}];const buffer=await wb.xlsx.writeBuffer();const blob=new Blob([buffer],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=includeSlip?"bank-payment-with-slip.xlsx":"bank-payment-without-slip.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$("exportWithSlipBtn").addEventListener("click",()=>exportExcel(true).catch(e=>{console.error(e);alert("Excel তৈরি করা যায়নি: "+e.message)}));
+$("exportWithoutSlipBtn").addEventListener("click",()=>exportExcel(false).catch(e=>{console.error(e);alert("Excel তৈরি করা যায়নি: "+e.message)}));
 render();
 </script>
 </body>
