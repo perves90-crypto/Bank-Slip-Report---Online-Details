@@ -220,17 +220,25 @@ document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{doc
 $("filterBtn").addEventListener("click",render);$("resetFilter").addEventListener("click",()=>{$("fromDate").value="";$("toDate").value="";$("filterCode").value="";$("filterDBPoint").value="";render()});
 
 function blobToDataURL(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})}
-function dataURLToBlob(dataURL){const parts=dataURL.split(",");const mime=(parts[0].match(/data:(.*?);base64/)||[])[1];if(!["image/jpeg","image/png"].includes(mime))throw new Error("Backup-এ অসমর্থিত Slip Image Type পাওয়া গেছে।");const bytes=atob(parts[1]);const arr=new Uint8Array(bytes.length);for(let i=0;i<bytes.length;i++)arr[i]=bytes.charCodeAt(i);return new Blob([arr],{type:mime})}
+function dataURLToBlob(dataURL,expectedType){
+ if(typeof dataURL!=="string"||!/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(dataURL))throw new Error("Backup-এ Slip Image Data URL সঠিক নয়।");
+ const parts=dataURL.split(","),mime=(parts[0].match(/^data:(.*?);base64$/)||[])[1];
+ if(!["image/jpeg","image/png"].includes(mime)||expectedType&&expectedType!==mime)throw new Error("Backup-এ অসমর্থিত বা mismatch Slip Image Type পাওয়া গেছে।");
+ let bytes;try{bytes=atob(parts[1])}catch(e){throw new Error("Slip Image Base64 Data পড়া যাচ্ছে না।")}
+ if(!bytes.length||bytes.length>8*1024*1024)throw new Error("প্রতিটি Slip Image সর্বোচ্চ 8 MB হতে পারবে।");
+ const arr=new Uint8Array(bytes.length);for(let i=0;i<bytes.length;i++)arr[i]=bytes.charCodeAt(i);
+ return new Blob([arr],{type:mime});
+}
 $("backupBtn").addEventListener("click",async()=>{
  const btn=$("backupBtn");btn.disabled=true;
  try{
   const slips=[];
   for(const r of records){if(r.id){const image=await getSlip(r.id);if(image)slips.push({id:r.id,name:r.slipFileName||"",type:image.type,data:await blobToDataURL(image)})}}
-  const payload={app:"DB Payment Management",version:5,exportedAt:new Date().toISOString(),records,slips,distributors,employees,auditLogs};
+  const payload={app:"DB Payment Management",version:6,exportedAt:new Date().toISOString(),counts:{records:records.length,slips:slips.length,distributors:distributors.length,employees:employees.length,auditLogs:auditLogs.length},records,slips,distributors,employees,auditLogs};
   const blob=new Blob([JSON.stringify(payload)],{type:"application/json"});
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;
   a.download="db-payment-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  $("backupStatus").textContent=records.length+"টি Payment Record, "+slips.length+"টি Slip Image এবং "+auditLogs.length+"টি Edit/Delete Audit-সহ Backup তৈরি হয়েছে।";
+  $("backupStatus").textContent=records.length+"টি Payment Record, "+slips.length+"টি Slip Image, "+distributors.length+"টি Distributor, "+employees.length+"টি Employee এবং "+auditLogs.length+"টি Audit-সহ Backup তৈরি হয়েছে।";
   $("backupStatus").className="status good";
  }catch(err){$("backupStatus").textContent="Backup তৈরি করা যায়নি: "+err.message;$("backupStatus").className="status bad"}
  finally{btn.disabled=false}
@@ -239,20 +247,39 @@ $("restoreBtn").addEventListener("click",()=>$("restoreFile").click());
 $("restoreFile").addEventListener("change",async e=>{
  const file=e.target.files[0];if(!file)return;
  try{
+  if(file.size>150*1024*1024)throw new Error("Backup ফাইল 150 MB-এর বেশি। ছোট/ভাগ করা Backup ব্যবহার করুন।");
   const parsed=JSON.parse(await file.text());
+  if(!parsed||typeof parsed!=="object")throw new Error("Backup ফাইলের Format সঠিক নয়।");
+  if(!Array.isArray(parsed)&&parsed.app&&parsed.app!=="DB Payment Management")throw new Error("এটি DB Payment Management-এর Backup নয়।");
   const incoming=Array.isArray(parsed)?parsed:parsed.records;
   const incomingSlips=Array.isArray(parsed.slips)?parsed.slips:[];
   const incomingDistributors=Array.isArray(parsed.distributors)?parsed.distributors:distributors;
   const incomingEmployees=Array.isArray(parsed.employees)?parsed.employees:employees;
   const incomingAudit=Array.isArray(parsed.auditLogs)?parsed.auditLogs:auditLogs;
   if(!Array.isArray(incoming))throw new Error("Backup ফাইলে records তালিকা পাওয়া যায়নি।");
-  const valid=incoming.every(x=>x&&typeof x==="object"&&!Array.isArray(x)&&typeof x.paymentDate==="string"&&typeof x.distributorCode==="string"&&Number.isFinite(Number(x.bankAmount)));
-  if(!valid)throw new Error("Backup ফাইলের তথ্য সঠিক নয় বা অসম্পূর্ণ।");
-  if(!confirm("বর্তমান "+records.length+"টি Record-এর পরিবর্তে Backup-এর "+incoming.length+"টি Record এবং "+incomingSlips.length+"টি Slip Image Restore হবে। এগোবেন?"))return;
+  if(!Array.isArray(incomingDistributors)||!Array.isArray(incomingEmployees)||!Array.isArray(incomingAudit)||!Array.isArray(incomingSlips))throw new Error("Master, Audit অথবা Slip তালিকার Format সঠিক নয়।");
+  const recordIds=new Set();
+  for(const x of incoming){
+   if(!x||typeof x!=="object"||Array.isArray(x)||typeof x.paymentDate!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(x.paymentDate)||typeof x.distributorCode!=="string"||!x.distributorCode.trim()||!Number.isFinite(Number(x.bankAmount))||Number(x.bankAmount)<=0||typeof x.id!=="string"||!x.id.trim())throw new Error("Backup-এর একটি Payment Record অসম্পূর্ণ বা অবৈধ।");
+   if(recordIds.has(x.id))throw new Error("Backup-এ Duplicate Payment Record ID আছে: "+x.id);
+   recordIds.add(x.id);
+  }
+  for(const x of incomingDistributors){if(!x||typeof x!=="object"||typeof x.distributorCode!=="string"||!x.distributorCode.trim())throw new Error("Distributor Master-এর একটি Row সঠিক নয়।")}
+  for(const x of incomingEmployees){if(!x||typeof x!=="object"||typeof x.employeeId!=="string"||!x.employeeId.trim()||!["DB","SO","ASM","RSM","ADMIN"].includes(x.role)||!["ACTIVE","INACTIVE"].includes(String(x.status||"Active").toUpperCase()))throw new Error("Employee Master-এর একটি Row সঠিক নয়।")}
+  if(incomingEmployees.length&&!incomingEmployees.some(x=>x.role==="ADMIN"&&String(x.status||"Active").toUpperCase()==="ACTIVE"))throw new Error("Backup Employee Master-এ কমপক্ষে একজন Active ADMIN থাকতে হবে।");
+  const slipIds=new Set(),preparedSlips=[];
+  for(const item of incomingSlips){
+   if(!item||typeof item.id!=="string"||!recordIds.has(item.id)||slipIds.has(item.id))throw new Error("Backup-এর Slip ID অবৈধ, Duplicate অথবা কোনো Payment Record-এর সঙ্গে মেলে না।");
+   const blob=dataURLToBlob(item.data,item.type);slipIds.add(item.id);preparedSlips.push({id:item.id,blob});
+  }
+  for(const a of incomingAudit){if(!a||typeof a!=="object"||!["EDIT","DELETE"].includes(a.action)||typeof a.recordId!=="string")throw new Error("Edit/Delete Audit-এর একটি Row সঠিক নয়।")}
+  if(!confirm("Restore Preview\nPayment Record: "+incoming.length+"\nBank Slip Image: "+preparedSlips.length+"\nDistributor Master: "+incomingDistributors.length+"\nEmployee Master: "+incomingEmployees.length+"\nEdit/Delete Audit: "+incomingAudit.length+"\n\nবর্তমান ডেটা Replace হবে। আগে বর্তমান ডেটার Backup আছে নিশ্চিত করুন। Restore করবেন?"))return;
   const db=await slipDB();
-  await new Promise((resolve,reject)=>{const tx=db.transaction("slips","readwrite");const store=tx.objectStore("slips");store.clear();for(const item of incomingSlips){if(!item||typeof item.id!=="string"||typeof item.data!=="string")throw new Error("Backup-এর Slip Image Data সঠিক নয়।");store.put(dataURLToBlob(item.data),item.id)}tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Slip Restore বাতিল হয়েছে"))});
-  localStorage.setItem(STORE,JSON.stringify(incoming));records=incoming;distributors=incomingDistributors;employees=incomingEmployees;auditLogs=incomingAudit;localStorage.setItem(AUDIT_STORE,JSON.stringify(auditLogs));saveMasters();render();
-  $("backupStatus").textContent=incoming.length+"টি Payment Record, "+incomingSlips.length+"টি Slip Image এবং "+incomingAudit.length+"টি Edit/Delete Audit সফলভাবে Restore হয়েছে।";
+  await new Promise((resolve,reject)=>{const tx=db.transaction("slips","readwrite");const store=tx.objectStore("slips");store.clear();for(const item of preparedSlips)store.put(item.blob,item.id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Slip Restore বাতিল হয়েছে"))});
+  localStorage.setItem(STORE,JSON.stringify(incoming));localStorage.setItem(AUDIT_STORE,JSON.stringify(incomingAudit));localStorage.setItem("db_payment_distributors_v1",JSON.stringify(incomingDistributors));localStorage.setItem("db_payment_employees_v1",JSON.stringify(incomingEmployees));
+  records=incoming;distributors=incomingDistributors;employees=incomingEmployees;auditLogs=incomingAudit;renderMasters();refreshLocationOptions();render();
+  const restoredLogin=localStorage.getItem("db_payment_saved_login_v1");if(restoredLogin&&!employees.some(x=>norm(x.employeeId)===norm(restoredLogin)&&String(x.status||"Active").toUpperCase()==="ACTIVE"))localStorage.removeItem("db_payment_saved_login_v1");
+  $("backupStatus").textContent="Restore সফল: "+incoming.length+"টি Payment, "+preparedSlips.length+"টি Slip, "+incomingDistributors.length+"টি Distributor, "+incomingEmployees.length+"টি Employee ও "+incomingAudit.length+"টি Audit।";
   $("backupStatus").className="status good";
  }catch(err){$("backupStatus").textContent="Restore করা যায়নি: "+err.message;$("backupStatus").className="status bad"}
  finally{e.target.value=""}
