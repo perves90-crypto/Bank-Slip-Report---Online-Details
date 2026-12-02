@@ -143,6 +143,19 @@ tbody tr:hover{background:#f0f6ff}
    <p class="muted">সব Payment Record এবং সংরক্ষিত JPG/PNG Bank Slip একই JSON Backup-এ থাকবে। Restore করলে বর্তমান Record ও Slip Image Replace হবে।</p>
    <div class="actions"><button class="btn green" id="backupBtn">Download Backup (JSON)</button><button class="btn secondary" id="restoreBtn">Restore Backup</button><input id="restoreFile" type="file" accept=".json,application/json" hidden></div>
    <div id="backupStatus" class="status muted">Backup ফাইল নিরাপদ স্থানে সংরক্ষণ করুন।</div>
+   <div class="panel" style="margin-top:12px;background:#f8fbfd">
+    <h3>Local Storage Health</h3>
+    <p class="muted">এই Browser-এ সংরক্ষিত ডেটার আনুমানিক অবস্থা। নিয়মিত JSON Backup রাখুন।</p>
+    <div class="stats">
+     <div class="stat"><small>Payment Records</small><strong id="storagePaymentCount">0</strong></div>
+     <div class="stat"><small>Distributor Master</small><strong id="storageDistributorCount">0</strong></div>
+     <div class="stat"><small>Employee Master</small><strong id="storageEmployeeCount">0</strong></div>
+     <div class="stat"><small>Bank Slip Images</small><strong id="storageSlipCount">0</strong></div>
+    </div>
+    <p class="muted" id="storageUsageText">Storage usage checking…</p>
+    <div class="actions"><button class="btn secondary" id="refreshStorageBtn">Refresh Storage Status</button><button class="btn green" id="persistStorageBtn">Protect Local Storage</button></div>
+    <div class="status muted" id="storageProtectStatus">Browser support অনুযায়ী Storage Persistence চালু করার অনুরোধ করা যাবে। এটি Backup-এর বিকল্প নয়।</div>
+   </div>
   </div>
  </div>
  <div class="panel"><h2>Filtered Collection Overview</h2><div class="stats"><div class="stat"><small>Filtered Entries</small><strong id="filteredCount">0</strong></div><div class="stat"><small>Filtered Amount</small><strong id="filteredAmount">৳0</strong></div><div class="stat"><small>Online Amount</small><strong id="filteredOnline">৳0</strong></div></div></div>
@@ -255,6 +268,15 @@ $("paymentRows").addEventListener("click",async e=>{const btn=e.target.closest("
 $("paymentForm").addEventListener("reset",()=>{if(editingRecordId){editingRecordId=null;editingReason="";setTimeout(()=>$("paymentForm").querySelector("button[type=submit]").textContent="Save Payment (Local Preview)",0)}});
 async function sha256File(file){const buffer=await file.arrayBuffer();const digest=await crypto.subtle.digest("SHA-256",buffer);return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")}
 function inScope(r){if(!currentUser)return false;const role=currentUser.role;if(role==="ADMIN")return true;if(norm(r.distributorCode)==="NEW"){if(role==="RSM")return norm(r.region)===norm(currentUser.region);if(role==="ASM"||role==="SO")return norm(r.region)===norm(currentUser.region)&&norm(r.area)===norm(currentUser.area);return false}const master=distributors.find(x=>norm(x.distributorCode)===norm(r.distributorCode));if(!master)return false;if(role==="RSM")return norm(master.region)===norm(currentUser.region);if(role==="ASM")return norm(master.area)===norm(currentUser.area)&&norm(master.region)===norm(currentUser.region);if(role==="SO"||role==="DB")return norm(r.distributorCode)===norm(currentUser.dbCode)||String(currentUser.assignedDistributors||"").split(/[,;\s]+/).some(x=>norm(x)===norm(r.distributorCode));return false}
+async function refreshStorageHealth(){
+ $("storagePaymentCount").textContent=records.length;$("storageDistributorCount").textContent=distributors.length;$("storageEmployeeCount").textContent=employees.length;
+ try{const db=await slipDB();const slipCount=await new Promise((resolve,reject)=>{const q=db.transaction("slips").objectStore("slips").count();q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error)});$("storageSlipCount").textContent=slipCount}catch(e){$("storageSlipCount").textContent="Unavailable"}
+ let localBytes=0;for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);localBytes+=(k.length+(localStorage.getItem(k)||"").length)*2}
+ let usageText="LocalStorage আনুমানিক "+(localBytes/1024).toFixed(1)+" KB";
+ if(navigator.storage?.estimate){try{const est=await navigator.storage.estimate();if(Number.isFinite(est.usage))usageText+=" • Browser storage used "+(est.usage/1024/1024).toFixed(2)+" MB";if(Number.isFinite(est.quota))usageText+=" / "+(est.quota/1024/1024).toFixed(0)+" MB quota"}catch(e){}}
+ $("storageUsageText").textContent=usageText;
+ if(navigator.storage?.persisted){try{const yes=await navigator.storage.persisted();$("storageProtectStatus").textContent=yes?"Persistent Storage is active (Browser support অনুযায়ী)।":"Persistent Storage এখনো সক্রিয় নয়। Protect Local Storage চাপুন।"}catch(e){}}
+}
 function renderAudit(){
  const panel=$("auditAdminPanel");if(!panel)return;const isAdmin=String(currentUser?.role||"").toUpperCase()==="ADMIN";panel.classList.toggle("hide",!isAdmin);if(!isAdmin)return;
  const deleted=records.filter(r=>r.deleted);$("deletedCount").textContent=deleted.length+" Deleted Records";$("deletedRows").innerHTML=deleted.length?deleted.map(r=>"<tr><td>"+esc(r.paymentDate)+"</td><td>"+esc(r.dealerName)+"</td><td>"+esc(r.distributorCode)+"</td><td>৳"+money(r.bankAmount)+"</td><td>"+esc((r.deletedAt||"").replace("T"," ").slice(0,19))+"</td><td>"+esc(r.deleteReason||"")+"</td><td><button type=\"button\" class=\"btn green restore-payment\" data-id=\""+esc(r.id)+"\">Restore</button> <button type=\"button\" class=\"btn danger permanent-delete-payment\" data-id=\""+esc(r.id)+"\">Permanent Delete</button></td></tr>").join(""):'<tr><td colspan="7" class="empty">কোনো Deleted Payment নেই</td></tr>';
@@ -288,7 +310,7 @@ function dataURLToBlob(dataURL,expectedType){
  const arr=new Uint8Array(bytes.length);for(let i=0;i<bytes.length;i++)arr[i]=bytes.charCodeAt(i);
  return new Blob([arr],{type:mime});
 }
-$("backupBtn").addEventListener("click",async()=>{
+$("refreshStorageBtn").addEventListener("click",refreshStorageHealth);$("persistStorageBtn").addEventListener("click",async()=>{const status=$("storageProtectStatus");if(!navigator.storage?.persist){status.textContent="এই Browser Persistent Storage API সমর্থন করে না। নিয়মিত Backup রাখুন।";return}try{const granted=await navigator.storage.persist();status.textContent=granted?"Browser Persistent Storage অনুমোদন করেছে। তবুও Backup জরুরি।":"Browser Persistent Storage অনুমোদন দেয়নি। নিয়মিত Backup রাখুন।";await refreshStorageHealth()}catch(e){status.textContent="Storage protection request করা যায়নি। নিয়মিত Backup রাখুন।"}});$("backupBtn").addEventListener("click",async()=>{
  const btn=$("backupBtn");btn.disabled=true;
  try{
   const slips=[];
@@ -420,7 +442,7 @@ $("distributorCode").addEventListener("change",()=>{const x=distributors.find(d=
 
 async function hashText(value){const bytes=new TextEncoder().encode(String(value));const digest=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")}
 const SESSION_TIMEOUT_MS=30*60*1000;let sessionTimeoutHandle=null;function clearSessionTimer(){if(sessionTimeoutHandle!==null){clearTimeout(sessionTimeoutHandle);sessionTimeoutHandle=null}}function lockSession(){if(!currentUser)return;const lockedId=currentUser.employeeId;currentUser=null;clearSessionTimer();$("loginGate").style.display="flex";$("loginId").value=lockedId;$("loginPass").value="";$("sessionLabel").textContent="";$("loginStatus").textContent="নিরাপত্তার জন্য ৩০ মিনিট নিষ্ক্রিয় থাকায় Session Lock হয়েছে। Password দিয়ে আবার Login করুন।";$("loginStatus").className="status bad";$("loginPass").focus()}function resetSessionTimer(){if(!currentUser)return;clearSessionTimer();sessionTimeoutHandle=setTimeout(lockSession,SESSION_TIMEOUT_MS)}["pointerdown","keydown","touchstart","click","wheel"].forEach(eventName=>document.addEventListener(eventName,()=>{if(currentUser)resetSessionTimer()},{passive:true}));
-function showApp(user){currentUser=user;$("loginGate").style.display="none";$("sessionLabel").textContent="  Logged in: "+(user.employeeName||user.dbName||user.employeeId)+" ("+user.role+") • ৩০ মিনিট নিষ্ক্রিয় থাকলে Lock হবে";const canManage=user.role==="ADMIN";document.querySelectorAll('[data-tab="masters"],[data-tab="access"]').forEach(b=>b.style.display=canManage?"":"none");if(!canManage){$("submittedBy").value=user.employeeId;$("submittedBy").readOnly=true}resetSessionTimer();render()}
+function showApp(user){currentUser=user;$("loginGate").style.display="none";$("sessionLabel").textContent="  Logged in: "+(user.employeeName||user.dbName||user.employeeId)+" ("+user.role+") • ৩০ মিনিট নিষ্ক্রিয় থাকলে Lock হবে";const canManage=user.role==="ADMIN";document.querySelectorAll('[data-tab="masters"],[data-tab="access"]').forEach(b=>b.style.display=canManage?"":"none");if(!canManage){$("submittedBy").value=user.employeeId;$("submittedBy").readOnly=true}resetSessionTimer();render();refreshStorageHealth()}
 $("loginBtn").addEventListener("click",async()=>{try{const id=norm($("loginId").value),pass=$("loginPass").value;if(!id||!pass)throw new Error("Employee ID ও Password দিন।");const user=employees.find(x=>norm(x.employeeId)===id&&String(x.status||"Active").toUpperCase()==="ACTIVE");if(!user||!user.passHash||await hashText(pass)!==user.passHash)throw new Error("Employee ID অথবা Password সঠিক নয়।");if($("rememberLogin").checked){localStorage.setItem("db_payment_saved_login_v1",user.employeeId)}else{localStorage.removeItem("db_payment_saved_login_v1")}showApp(user);$("loginPass").value="";$("loginStatus").textContent="Login সফল হয়েছে।";}catch(e){$("loginStatus").textContent=e.message;$("loginStatus").className="status bad"}});
 $("logoutBtn").addEventListener("click",()=>{currentUser=null;clearSessionTimer();$("loginGate").style.display="flex";$("loginPass").value="";$("sessionLabel").textContent="";$("loginStatus").textContent="Logout হয়েছে। Password দিয়ে আবার Login করুন।";$("loginId").focus()});
 $("bootstrapEmployeeBtn").addEventListener("click",async()=>{try{if(employees.length)throw new Error("প্রাথমিক Admin Setup ইতিমধ্যে সম্পন্ন। Employee File Update করতে Admin Login করে Master Data ব্যবহার করুন।");const file=$("bootstrapEmployeeFile").files[0];if(!file)throw new Error("Employee Excel ফাইল নির্বাচন করুন।");const n=await importMaster(file,"employee");$("loginStatus").textContent=n+"টি Employee Login Import হয়েছে। এখন Admin ID ও Password দিয়ে Login করুন।";$("loginStatus").className="status good";$("bootstrapEmployeeBtn").disabled=true;$("bootstrapEmployeeBtn").textContent="Initial Setup Complete"}catch(e){$("loginStatus").textContent=e.message;$("loginStatus").className="status bad"}});
