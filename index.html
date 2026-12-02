@@ -323,8 +323,11 @@ async function runDataIntegrityCheck(){
 }
 async function exportIntegrityReport(){
  if(String(currentUser?.role||"").toUpperCase()!=="ADMIN"){alert("শুধু ADMIN এই রিপোর্ট Export করতে পারবেন।");return}
- if(!lastIntegrityRows.length){alert("আগে Data Integrity Check চালান।");return}
  try{
+  // Always run a fresh check so exported results cannot be stale after data changes.
+  await runDataIntegrityCheck();
+  if(!lastIntegrityRows.length||!lastIntegrityMeta){alert("Data Integrity Check সম্পন্ন হয়নি। Status দেখে আবার চেষ্টা করুন।");return}
+  if(!window.ExcelJS){alert("Excel Export Library লোড হয়নি। ইন্টারনেট সংযোগ দিয়ে পেজ Reload করুন।");return}
   const wb=new ExcelJS.Workbook(),summaryWs=wb.addWorksheet("Check Summary"),ws=wb.addWorksheet("Integrity Check");
   const meta=lastIntegrityMeta||{checkedAt:new Date().toISOString(),issueCount:"N/A"};
   summaryWs.addRows([["Data Integrity Check Report"],["Checked At",meta.checkedAt],["Overall Status",meta.issueCount===0?"PASS":"ISSUES FOUND"],["Issue Count",meta.issueCount],["Payment Records",meta.recordCount],["Slip Images",meta.slipCount],["Distributor Master Rows",meta.distributorCount],["Employee Master Rows",meta.employeeCount],["Audit Log Rows",meta.auditCount],["Active Admin Accounts",meta.activeAdmins],["Invalid Audit Entries",meta.invalidAudit],["Audit without Payment",meta.orphanAudit],["Category Summary",meta.summary||""]]);
@@ -338,7 +341,7 @@ async function exportIntegrityReport(){
   ws.columns=[{width:34},{width:28},{width:14},{width:42}];
   ws.autoFilter={from:"A1",to:"D"+ws.rowCount};
   const b=await wb.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([b],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
-  const a=document.createElement("a");a.href=url;a.download="db-payment-integrity-report-"+new Date().toISOString().slice(0,10)+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const a=document.createElement("a");a.href=url;a.download="db-payment-integrity-report-"+new Date().toISOString().replace(/[:.]/g,"-")+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(e){alert("Integrity Report Export ব্যর্থ: "+e.message)}
 }
 $("exportIntegrityBtn").addEventListener("click",exportIntegrityReport);
