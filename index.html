@@ -14,12 +14,12 @@
 .panel{background:white;border:1px solid #e2e9f1;border-radius:14px;padding:20px;box-shadow:0 4px 18px #102a4308;margin-bottom:16px}.panel h2{font-size:18px;margin:0 0 14px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.field{display:flex;flex-direction:column;gap:6px}.field.wide{grid-column:1/-1}label{font-size:12px;font-weight:700;color:#52657c}input,select,textarea{font:inherit;border:1px solid #cbd6e2;border-radius:8px;padding:10px 11px;min-width:0;background:#fff;color:#172b4d}textarea{min-height:120px;resize:vertical}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.btn{border:0;border-radius:8px;padding:10px 15px;font-weight:700;cursor:pointer;background:#176b87;color:white}.btn.secondary{background:#e9f0f5;color:#24435a}.btn.green{background:#16835d}.btn:disabled{opacity:.5;cursor:not-allowed}.muted{font-size:12px;color:#73849a}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}.stat{background:white;border:1px solid #e2e9f1;border-radius:12px;padding:15px}.stat small{color:#728197}.stat strong{display:block;font-size:23px;margin-top:5px}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:760px;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e9eef4;white-space:nowrap}th{background:#f6f9fc;color:#52657c}.empty{text-align:center;color:#8291a3;padding:24px}.hide{display:none}.status{font-size:12px;margin-top:10px}.good{color:#12805c}.bad{color:#bd3b3b}
 @media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:1fr 1fr}.panel{padding:15px}.wrap{margin:15px auto}}
 @media(max-width:480px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.brand{font-size:19px}}
-</style>
+#loginGate{position:fixed;inset:0;background:#eef3f8;z-index:99;display:flex;align-items:center;justify-content:center;padding:18px}#loginGate .loginbox{width:min(440px,100%);background:#fff;border:1px solid #dce5ee;border-radius:16px;padding:24px;box-shadow:0 12px 40px #102a4320}#loginGate h2{margin:0 0 8px}#loginGate .field{margin-top:14px}#loginGate .btn{width:100%}#loginGate .muted{line-height:1.6}</style>
 </head>
 <body>
 <header class="top"><div class="brand">DB PAYMENT MANAGEMENT</div><div class="sub">DISTRIBUTOR BANK PAYMENT • ONLINE DETAILS & REPORTS</div></header>
-<main class="wrap">
-<div class="notice"><b>প্রাথমিক Prototype:</b> এই সংস্করণে তথ্য শুধু এই Browser-এ সংরক্ষিত হয়। Firebase Login, Cloud Database, Bank Slip Upload ও Role-based Security এখনো সংযুক্ত নয়। বাস্তব পেমেন্ট ব্যবহারের আগে এগুলো যুক্ত করতে হবে।</div>
+<div id="loginGate"><div class="loginbox"><h2>Employee Login</h2><p class="muted">Employee ID ও Password দিয়ে প্রবেশ করুন। প্রথমবার Admin Employee Excel Import করুন।</p><div class="field"><label>Employee ID</label><input id="loginId" autocomplete="username" placeholder="Employee ID"></div><div class="field"><label>Password</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Password"></div><div class="actions"><button class="btn" id="loginBtn">Login</button></div><div class="field"><label>প্রথমবার / Employee File Update (Excel)</label><input id="bootstrapEmployeeFile" type="file" accept=".xlsx"></div><div class="actions"><button class="btn secondary" id="bootstrapEmployeeBtn">Import Employee Login File</button></div><div id="loginStatus" class="status muted">Excel Header: Region, Area, DB Point, DB Name, DB Code, Role, ID, PASS, MOBILE NUMBER</div><p class="muted">Local-only login: এই Browser-এর ডেটা সুরক্ষিত সার্ভারে যাচাই হয় না। সংবেদনশীল ব্যবহারের জন্য এটি পূর্ণাঙ্গ নিরাপত্তা ব্যবস্থা নয়।</p></div></div><main class="wrap">
+<div class="notice"><b>Local System:</b> Payment, Master ও Slip এই Browser-এ সংরক্ষিত হয়। Login ও Role অনুযায়ী UI/রিপোর্ট সীমাবদ্ধ করা হয়েছে; এটি Server-level security নয়। নিয়মিত Backup রাখুন। <button class="btn secondary" id="logoutBtn" style="float:right;padding:5px 10px">Logout</button><span id="sessionLabel"></span></div>
 <div class="stats">
  <div class="stat"><small>মোট এন্ট্রি</small><strong id="totalCount">0</strong></div>
  <div class="stat"><small>মোট ব্যাংক Amount</small><strong id="totalAmount">৳0</strong></div>
@@ -88,14 +88,14 @@
  </div>
  <div class="panel">
   <h2>Employee Master</h2>
-  <p class="muted">কলাম: Employee ID, Employee Name, Mobile, Role (DB/SO/ASM/RSM/Admin), Region, Area, Assigned Distributors, Status (Active/Inactive). এটি Local Master; Login বা Access Control তৈরি করে না।</p>
+  <p class="muted">Login File Header: Region, Area, DB Point, DB Name, DB Code, Role, ID, PASS, MOBILE NUMBER. Password import-এর পর SHA-256 hash আকারে Local Browser-এ রাখা হয়।</p>
   <div class="actions"><input id="employeeExcel" type="file" accept=".xlsx,.xls"><button class="btn" id="uploadEmployee">Upload Employee Excel</button><button class="btn secondary" id="downloadEmployee">Download Employee Master</button></div>
   <div id="employeeStatus" class="status muted"></div>
   <div class="tablewrap"><table><thead><tr><th>Employee ID</th><th>Name</th><th>Mobile</th><th>Role</th><th>Region</th><th>Area</th><th>Assigned Distributors</th><th>Status</th></tr></thead><tbody id="employeeRows"></tbody></table></div>
  </div>
 </section>
 <section id="access" class="page hide">
- <div class="panel"><h2>Role-Based Access — Planned</h2><p class="muted">Production সংস্করণে প্রতিটি Role-এর Scope Database Security Rules দিয়ে নিয়ন্ত্রণ করা হবে। এই UI তালিকাটি এখন তথ্যগত।</p>
+ <div class="panel"><h2>Role-Based Access</h2><p class="muted">Login করা Employee-এর Region / Area / Distributor Code অনুযায়ী Payment Entry ও Reports সীমাবদ্ধ থাকবে। এটি Browser-side control মাত্র।</p>
  <div class="tablewrap"><table><thead><tr><th>Role</th><th>Report Scope</th><th>Permission</th></tr></thead><tbody>
  <tr><td>Admin</td><td>National / All Bangladesh</td><td>All reports, master upload & management</td></tr>
  <tr><td>RSM</td><td>Assigned Region</td><td>Region reports & export</td></tr>
@@ -111,7 +111,7 @@ const $=id=>document.getElementById(id);
 const STORE="db_payment_preview_records_v1";
 const DIST_STORE="db_payment_distributor_master_v1";
 const EMP_STORE="db_payment_employee_master_v1";
-let distributors=loadMaster(DIST_STORE),employees=loadMaster(EMP_STORE);
+let distributors=loadMaster(DIST_STORE),employees=loadMaster(EMP_STORE);\nlet currentUser=null;
 function loadMaster(key){try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?v:[]}catch{return []}}
 function saveMasters(){localStorage.setItem(DIST_STORE,JSON.stringify(distributors));localStorage.setItem(EMP_STORE,JSON.stringify(employees));renderMasters()}
 function norm(v){return String(v??"").trim().toLowerCase()}
@@ -143,7 +143,7 @@ $("parseBtn").addEventListener("click",()=>{const s=$("pasteBox").value.trim();i
 $("clearPaste").addEventListener("click",()=>{$("pasteBox").value="";$("parseStatus").textContent="Message cleared.";});
 $("paymentForm").addEventListener("submit",async e=>{e.preventDefault();const d=Object.fromEntries(["paymentDate","region","area","zone","dealerName","distributorCode","bankAmount","bankName","branchName","paymentMode","submittedBy"].map(k=>[k,$(k).value.trim()]));
  d.bankAmount=Number(d.bankAmount);d.id=crypto.randomUUID?crypto.randomUUID():String(Date.now());d.savedAt=new Date().toISOString();
- const slipFile=$("slipFile").files[0]||null;d.slipFileName=slipFile?.name||"";
+ if(!inScope(d)){alert("আপনার Login Scope-এর বাইরে এই Distributor Code-এ Payment Entry করা যাবে না।");return}\n const slipFile=$("slipFile").files[0]||null;d.slipFileName=slipFile?.name||"";
  if(slipFile&&!["image/jpeg","image/png"].includes(slipFile.type)){alert("শুধু JPG অথবা PNG Bank Slip গ্রহণযোগ্য। PDF/অন্য ফাইল গ্রহণ করা হবে না।");return}
  if(slipFile&&slipFile.size>8*1024*1024){alert("Bank Slip ছবির সর্বোচ্চ সাইজ 8 MB।");return}
  try{d.slipFileHash=slipFile?await sha256File(slipFile):""}catch(err){$("saveStatus").textContent="স্লিপ ফাইল যাচাই করা যায়নি। আবার চেষ্টা করুন।";$("saveStatus").className="status bad";return}
@@ -154,8 +154,8 @@ $("paymentForm").addEventListener("submit",async e=>{e.preventDefault();const d=
  if(slipFile){try{await saveSlip(d.id,slipFile)}catch(err){$("saveStatus").textContent="স্লিপ লোকালি সংরক্ষণ করা যায়নি। Browser Storage পরীক্ষা করুন।";$("saveStatus").className="status bad";return}}
  records.unshift(d);persist();$("saveStatus").textContent="এই Browser-এ Payment Entry সংরক্ষিত হয়েছে। এটি Cloud-এ Upload হয়নি।";$("saveStatus").className="status good";e.target.reset();});
 async function sha256File(file){const buffer=await file.arrayBuffer();const digest=await crypto.subtle.digest("SHA-256",buffer);return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")}
-function filtered(){const from=$("fromDate").value,to=$("toDate").value,code=$("filterCode").value.trim();return records.filter(r=>(!from||r.paymentDate>=from)&&(!to||r.paymentDate<=to)&&(!code||r.distributorCode.includes(code)))}
-function render(){const rows=filtered();$("totalCount").textContent=records.length;$("totalAmount").textContent="৳"+records.reduce((a,r)=>a+(Number(r.bankAmount)||0),0).toLocaleString("en-BD");const today=new Date().toISOString().slice(0,10);$("todayCount").textContent=records.filter(r=>r.paymentDate===today).length;
+function inScope(r){if(!currentUser)return false;const role=currentUser.role;if(role==="ADMIN")return true;if(role==="RSM")return norm(r.region)===norm(currentUser.region);if(role==="ASM")return norm(r.area)===norm(currentUser.area);if(role==="SO"||role==="DB")return norm(r.distributorCode)===norm(currentUser.dbCode)||String(currentUser.assignedDistributors||"").split(/[,;\s]+/).some(x=>norm(x)===norm(r.distributorCode));return false}\nfunction filtered(){const from=$("fromDate").value,to=$("toDate").value,code=$("filterCode").value.trim();return records.filter(r=>inScope(r)&&(!from||r.paymentDate>=from)&&(!to||r.paymentDate<=to)&&(!code||r.distributorCode.includes(code)))}
+function render(){const rows=filtered();$("totalCount").textContent=records.length;$("totalAmount").textContent="৳"+records.reduce((a,r)=>a+(Number(r.bankAmount)||0),0).toLocaleString("en-BD");const today=new Date().toISOString().slice(0,10);$("todayCount").textContent=records.filter(r=>r.paymentDate===today&&inScope(r)).length;
  $("paymentRows").innerHTML=rows.length?rows.map(r=>"<tr><td>"+esc(r.paymentDate)+"</td><td>"+esc(r.dealerName)+"</td><td>"+esc(r.distributorCode)+"</td><td>"+esc(r.area)+"</td><td>৳"+Number(r.bankAmount).toLocaleString("en-BD")+"</td><td>"+esc(r.bankName)+"</td><td>"+esc(r.paymentMode)+"</td><td>"+esc(r.submittedBy)+"</td></tr>").join(""):'<tr><td colspan="8" class="empty">কোনো Payment Entry পাওয়া যায়নি</td></tr>'}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".page").forEach(x=>x.classList.toggle("hide",x.id!==b.dataset.tab));if(b.dataset.tab==="reports")render()}));
@@ -168,7 +168,7 @@ $("backupBtn").addEventListener("click",async()=>{
  try{
   const slips=[];
   for(const r of records){if(r.id){const image=await getSlip(r.id);if(image)slips.push({id:r.id,name:r.slipFileName||"",type:image.type,data:await blobToDataURL(image)})}}
-  const payload={app:"DB Payment Management",version:3,exportedAt:new Date().toISOString(),records,slips,distributors,employees};
+  const payload={app:"DB Payment Management",version:4,exportedAt:new Date().toISOString(),records,slips,distributors,employees};
   const blob=new Blob([JSON.stringify(payload)],{type:"application/json"});
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;
   a.download="db-payment-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -226,19 +226,19 @@ async function importMaster(file,type){
   const item={distributorCode:cell(row,headers,"Distributor Code","Code","DB Code"),dealerName:cell(row,headers,"Dealer Name","Distributor Name","DB Name"),region:cell(row,headers,"Region"),area:cell(row,headers,"Area"),zone:cell(row,headers,"Zone"),dbPoint:cell(row,headers,"DB Point","Point"),mobile:cell(row,headers,"Mobile","Phone")};
   if(item.distributorCode)out.push(item);
  }else{
-  const item={employeeId:cell(row,headers,"Employee ID","Employee Code","ID"),employeeName:cell(row,headers,"Employee Name","Name"),mobile:cell(row,headers,"Mobile","Phone"),role:cell(row,headers,"Role").toUpperCase(),region:cell(row,headers,"Region"),area:cell(row,headers,"Area"),assignedDistributors:cell(row,headers,"Assigned Distributors","Distributor Codes","DB Codes"),status:cell(row,headers,"Status")||"Active"};
+  const item={employeeId:cell(row,headers,"Employee ID","Employee Code","ID"),employeeName:cell(row,headers,"Employee Name","Name","DB Name"),mobile:cell(row,headers,"Mobile","Phone","Mobile Number"),role:cell(row,headers,"Role").toUpperCase(),region:cell(row,headers,"Region"),area:cell(row,headers,"Area"),dbPoint:cell(row,headers,"DB Point"),dbName:cell(row,headers,"DB Name","Dealer Name"),dbCode:cell(row,headers,"DB Code","Distributor Code"),assignedDistributors:cell(row,headers,"Assigned Distributors","Distributor Codes","DB Codes"),status:cell(row,headers,"Status")||"Active",passHash:""};\n  const rawPass=cell(row,headers,"PASS","Password");if(rawPass)item.passHash=await hashText(rawPass);if(item.dbCode)item.assignedDistributors=item.assignedDistributors||item.dbCode;
   if(item.employeeId)out.push(item);
  }}
  if(!out.length)throw new Error("কোনো বৈধ Data পাওয়া যায়নি। Header নাম যাচাই করুন।");
  const keys=type==="distributor"?out.map(x=>x.distributorCode):out.map(x=>x.employeeId);
  if(new Set(keys.map(norm)).size!==keys.length)throw new Error("Excel ফাইলে Duplicate Code/Employee ID আছে।");
  if(type==="distributor"){const map=new Map(distributors.map(x=>[norm(x.distributorCode),x]));out.forEach(x=>map.set(norm(x.distributorCode),x));distributors=[...map.values()]}
- else{const allowed=["DB","SO","ASM","RSM","ADMIN"];for(const x of out){if(!allowed.includes(x.role))throw new Error("অবৈধ Role: "+x.role+". DB/SO/ASM/RSM/ADMIN ব্যবহার করুন।");if(!["ACTIVE","INACTIVE"].includes(x.status.toUpperCase()))throw new Error("Status শুধু Active অথবা Inactive হবে।")}const map=new Map(employees.map(x=>[norm(x.employeeId),x]));out.forEach(x=>map.set(norm(x.employeeId),x));employees=[...map.values()]}
+ else{const allowed=["DB","SO","ASM","RSM","ADMIN"];for(const x of out){if(!allowed.includes(x.role))throw new Error("অবৈধ Role: "+x.role+". DB/SO/ASM/RSM/ADMIN ব্যবহার করুন।");if(!x.passHash&&!employees.some(e=>norm(e.employeeId)===norm(x.employeeId)&&e.passHash))throw new Error("Employee "+x.employeeId+"-এর PASS নেই।");if(!["ACTIVE","INACTIVE"].includes(x.status.toUpperCase()))throw new Error("Status শুধু Active অথবা Inactive হবে।")}const map=new Map(employees.map(x=>[norm(x.employeeId),x]));out.forEach(x=>map.set(norm(x.employeeId),x));employees=[...map.values()]}
  saveMasters();return out.length;
 }
 async function exportMaster(type){
  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(type==="distributor"?"Distributor Master":"Employee Master");
- const rows=type==="distributor"?[["Distributor Code","Dealer Name","Region","Area","Zone","DB Point","Mobile"],...distributors.map(x=>[x.distributorCode,x.dealerName,x.region,x.area,x.zone,x.dbPoint,x.mobile])]:[["Employee ID","Employee Name","Mobile","Role","Region","Area","Assigned Distributors","Status"],...employees.map(x=>[x.employeeId,x.employeeName,x.mobile,x.role,x.region,x.area,x.assignedDistributors,x.status])];
+ const rows=type==="distributor"?[["Distributor Code","Dealer Name","Region","Area","Zone","DB Point","Mobile"],...distributors.map(x=>[x.distributorCode,x.dealerName,x.region,x.area,x.zone,x.dbPoint,x.mobile])]:[["Employee ID","Employee Name","Mobile","Role","Region","Area","Assigned Distributors","Status"],...employees.map(x=>[x.employeeId,x.employeeName||x.dbName,x.mobile,x.role,x.region,x.area,x.assignedDistributors||x.dbCode,x.status])];
  rows.forEach(r=>ws.addRow(r));ws.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};ws.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176B87"}};ws.columns=rows[0].map((_,i)=>({width:i===1?24:20}));
  const b=await wb.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([b],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})),a=document.createElement("a");a.href=url;a.download=type+"-master.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
