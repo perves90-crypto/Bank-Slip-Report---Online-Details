@@ -281,7 +281,7 @@ async function refreshStorageHealth(){
 async function runDataIntegrityCheck(){
  const status=$("integrityCheckStatus");
  if(String(currentUser?.role||"").toUpperCase()!=="ADMIN"){status.textContent="এই পরীক্ষা শুধু ADMIN করতে পারবেন।";status.className="status bad";return}
- status.textContent="Data Integrity Check চলছে…";status.className="status muted";
+ status.textContent="সম্পূর্ণ Data Integrity Check চলছে…";status.className="status muted";
  try{
   const ids=new Set(),duplicateIds=[],invalidAmounts=[],missingSlips=[],recordIds=new Set();
   for(const r of records){
@@ -293,10 +293,23 @@ async function runDataIntegrityCheck(){
   const db=await slipDB();
   const slipKeys=await new Promise((resolve,reject)=>{const q=db.transaction("slips").objectStore("slips").getAllKeys();q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error)});
   const orphanSlips=slipKeys.map(String).filter(id=>!recordIds.has(id));
-  const issues=duplicateIds.length+invalidAmounts.length+missingSlips.length+orphanSlips.length;
-  const detail="পরীক্ষিত Payment: "+records.length+" | Slip: "+slipKeys.length+" | Duplicate ID: "+duplicateIds.length+" | Invalid Amount: "+invalidAmounts.length+" | Missing/Invalid Slip: "+missingSlips.length+" | Orphan Slip: "+orphanSlips.length;
-  status.textContent=issues? "সতর্কতা: "+issues+"টি সমস্যা পাওয়া গেছে। "+detail+(missingSlips.length?" | Missing Slip ID: "+missingSlips.slice(0,5).join(", "):"")+(orphanSlips.length?" | Orphan Slip ID: "+orphanSlips.slice(0,5).join(", "):""):"সফল: কোনো Data Integrity সমস্যা পাওয়া যায়নি। "+detail;
-  status.className=issues?"status bad":"status good";
+  const distSeen=new Set(),duplicateDist=[],invalidDist=[];
+  for(const d of distributors){const code=norm(d.distributorCode);if(!code||!d.dealerName||!d.region||!d.area||!d.zone||!d.dbPoint)invalidDist.push(code||"(blank code)");if(code&&distSeen.has(code))duplicateDist.push(code);distSeen.add(code)}
+  const empSeen=new Set(),duplicateEmp=[],invalidEmp=[];
+  for(const e of employees){const id=norm(e.employeeId);if(!id||!["DB","SO","ASM","RSM","ADMIN"].includes(String(e.role||"").toUpperCase())||!e.region||!e.area)invalidEmp.push(id||"(blank ID)");if(id&&empSeen.has(id))duplicateEmp.push(id);empSeen.add(id)}
+  const activeAdmins=employees.filter(e=>String(e.role||"").toUpperCase()==="ADMIN"&&String(e.status||"Active").toUpperCase()==="ACTIVE").length;
+  const allowedActions=new Set(["EDIT","DELETE","RESTORE","PERMANENT_DELETE"]);
+  const invalidAudit=auditLogs.filter(a=>!allowedActions.has(a.action)||!a.recordId).length;
+  const orphanAudit=auditLogs.filter(a=>a.recordId&&!recordIds.has(String(a.recordId))).length;
+  const groups=[
+   ["Duplicate Payment ID",duplicateIds],["Invalid Payment Amount",invalidAmounts],["Missing/Invalid Slip",missingSlips],["Orphan Slip",orphanSlips],
+   ["Duplicate Distributor Code",duplicateDist],["Invalid Distributor Master Row",invalidDist],["Duplicate Employee ID",duplicateEmp],["Invalid Employee Master Row",invalidEmp]
+  ];
+  const issueCount=groups.reduce((n,g)=>n+g[1].length,0)+(activeAdmins?0:1)+invalidAudit+orphanAudit;
+  const detail="Payment "+records.length+" | Slip "+slipKeys.length+" | Distributor "+distributors.length+" | Employee "+employees.length+" | Audit "+auditLogs.length;
+  const summary=groups.map(g=>g[0]+": "+g[1].length).join(" • ")+" • Active Admin: "+activeAdmins+" • Invalid Audit: "+invalidAudit+" • Audit without Payment: "+orphanAudit;
+  status.textContent=issueCount?"সতর্কতা: "+issueCount+"টি সমস্যা/পরীক্ষা ব্যর্থ। "+detail+" | "+summary:"সফল: কোনো Data Integrity সমস্যা পাওয়া যায়নি। "+detail+" | "+summary;
+  status.className=issueCount?"status bad":"status good";
  }catch(e){status.textContent="পরীক্ষা সম্পন্ন হয়নি: "+e.message;status.className="status bad"}
 }
 $("integrityCheckBtn").addEventListener("click",runDataIntegrityCheck);
