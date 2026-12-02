@@ -368,12 +368,19 @@ function dataURLToBlob(dataURL,expectedType){
  const arr=new Uint8Array(bytes.length);for(let i=0;i<bytes.length;i++)arr[i]=bytes.charCodeAt(i);
  return new Blob([arr],{type:mime});
 }
-$("refreshStorageBtn").addEventListener("click",refreshStorageHealth);$("persistStorageBtn").addEventListener("click",async()=>{const status=$("storageProtectStatus");if(!navigator.storage?.persist){status.textContent="এই Browser Persistent Storage API সমর্থন করে না। নিয়মিত Backup রাখুন।";return}try{const granted=await navigator.storage.persist();status.textContent=granted?"Browser Persistent Storage অনুমোদন করেছে। তবুও Backup জরুরি।":"Browser Persistent Storage অনুমোদন দেয়নি। নিয়মিত Backup রাখুন।";await refreshStorageHealth()}catch(e){status.textContent="Storage protection request করা যায়নি। নিয়মিত Backup রাখুন।"}});$("backupBtn").addEventListener("click",async()=>{
+$("refreshStorageBtn").addEventListener("click",refreshStorageHealth);$("persistStorageBtn").addEventListener("click",async()=>{const status=$("storageProtectStatus");if(!navigator.storage?.persist){status.textContent="এই Browser Persistent Storage API সমর্থন করে না। নিয়মিত Backup রাখুন।";return}try{const granted=await navigator.storage.persist();status.textContent=granted?"Browser Persistent Storage অনুমোদন করেছে। তবুও Backup জরুরি।":"Browser Persistent Storage অনুমোদন দেয়নি। নিয়মিত Backup রাখুন।";await refreshStorageHealth()}catch(e){status.textContent="Storage protection request করা যায়নি। নিয়মিত Backup রাখুন।"}});async function sealBackup(payload){payload.checksumAlgorithm="SHA-256";payload.checksum=await hashText(JSON.stringify(payload));return payload}
+async function verifyBackupChecksum(payload){
+ if(!payload||!payload.checksum)return {present:false,valid:true};
+ if(payload.checksumAlgorithm!=="SHA-256"||typeof payload.checksum!=="string")return {present:true,valid:false};
+ const copy={...payload};delete copy.checksum;delete copy.checksumAlgorithm;
+ return {present:true,valid:(await hashText(JSON.stringify(copy)))===payload.checksum};
+}
+$("backupBtn").addEventListener("click",async()=>{
  const btn=$("backupBtn");btn.disabled=true;
  try{
   const slips=[];
   for(const r of records){if(r.id){const image=await getSlip(r.id);if(image)slips.push({id:r.id,name:r.slipFileName||"",type:image.type,data:await blobToDataURL(image)})}}
-  const payload={app:"DB Payment Management",version:6,exportedAt:new Date().toISOString(),counts:{records:records.length,slips:slips.length,distributors:distributors.length,employees:employees.length,auditLogs:auditLogs.length},records,slips,distributors,employees,auditLogs};
+  const payload=await sealBackup({app:"DB Payment Management",version:7,exportedAt:new Date().toISOString(),counts:{records:records.length,slips:slips.length,distributors:distributors.length,employees:employees.length,auditLogs:auditLogs.length},records,slips,distributors,employees,auditLogs});
   const blob=new Blob([JSON.stringify(payload)],{type:"application/json"});
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;
   a.download="db-payment-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -389,6 +396,8 @@ $("restoreFile").addEventListener("change",async e=>{
   if(file.size>150*1024*1024)throw new Error("Backup ফাইল 150 MB-এর বেশি। ছোট/ভাগ করা Backup ব্যবহার করুন।");
   const parsed=JSON.parse(await file.text());
   if(!parsed||typeof parsed!=="object")throw new Error("Backup ফাইলের Format সঠিক নয়।");
+  const checksumCheck=await verifyBackupChecksum(parsed);
+  if(checksumCheck.present&&!checksumCheck.valid)throw new Error("Backup Checksum মেলেনি। ফাইলটি পরিবর্তিত বা ক্ষতিগ্রস্ত হতে পারে; Restore বাতিল করা হয়েছে।");
   if(!Array.isArray(parsed)&&parsed.app&&parsed.app!=="DB Payment Management")throw new Error("এটি DB Payment Management-এর Backup নয়।");
   const incoming=Array.isArray(parsed)?parsed:parsed.records;
   const incomingSlips=Array.isArray(parsed.slips)?parsed.slips:[];
@@ -416,7 +425,7 @@ $("restoreFile").addEventListener("change",async e=>{
   // Before replacing anything, create a downloadable safety snapshot of the current local data.
   const safetySlips=[];
   for(const r of records){if(r.id){const image=await getSlip(r.id);if(image)safetySlips.push({id:r.id,name:r.slipFileName||"",type:image.type,data:await blobToDataURL(image)})}}
-  const safetyPayload={app:"DB Payment Management",version:6,exportedAt:new Date().toISOString(),backupType:"PRE_RESTORE_SAFETY",records,slips:safetySlips,distributors,employees,auditLogs};
+  const safetyPayload=await sealBackup({app:"DB Payment Management",version:7,exportedAt:new Date().toISOString(),backupType:"PRE_RESTORE_SAFETY",records,slips:safetySlips,distributors,employees,auditLogs});
   const safetyUrl=URL.createObjectURL(new Blob([JSON.stringify(safetyPayload)],{type:"application/json"}));
   const safetyLink=document.createElement("a");safetyLink.href=safetyUrl;safetyLink.download="db-payment-pre-restore-safety-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";safetyLink.click();setTimeout(()=>URL.revokeObjectURL(safetyUrl),3000);
   const db=await slipDB();
