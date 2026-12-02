@@ -258,6 +258,7 @@ $("loginBtn").addEventListener("click",async()=>{try{const id=norm($("loginId").
 $("logoutBtn").addEventListener("click",()=>{currentUser=null;localStorage.removeItem("db_payment_saved_login_v1");$("loginGate").style.display="flex";$("loginPass").value="";$("sessionLabel").textContent="";$("loginStatus").textContent="Logout হয়েছে।";});
 $("bootstrapEmployeeBtn").addEventListener("click",async()=>{try{const file=$("bootstrapEmployeeFile").files[0];if(!file)throw new Error("Employee Excel ফাইল নির্বাচন করুন।");const n=await importMaster(file,"employee");$("loginStatus").textContent=n+"টি Employee Login Import/Update হয়েছে। এখন ID ও PASS দিয়ে Login করুন।";$("loginStatus").className="status good"}catch(e){$("loginStatus").textContent=e.message;$("loginStatus").className="status bad"}});
 
+const savedLoginId=localStorage.getItem("db_payment_saved_login_v1");if(savedLoginId){const savedUser=employees.find(x=>norm(x.employeeId)===norm(savedLoginId)&&String(x.status||"Active").toUpperCase()==="ACTIVE");if(savedUser){$("rememberLogin").checked=true;showApp(savedUser)}else{localStorage.removeItem("db_payment_saved_login_v1")}}
 render();
 </script>
 </body>
