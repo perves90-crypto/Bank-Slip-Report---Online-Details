@@ -150,7 +150,7 @@ $("paymentForm").addEventListener("submit",async e=>{e.preventDefault();const d=
  try{d.slipFileHash=slipFile?await sha256File(slipFile):""}catch(err){$("saveStatus").textContent="স্লিপ ফাইল যাচাই করা যায়নি। আবার চেষ্টা করুন।";$("saveStatus").className="status bad";return}
  const sameSlip=!!d.slipFileHash&&records.some(x=>x.slipFileHash===d.slipFileHash);
  if(sameSlip){$("saveStatus").textContent="এই একই Bank Slip ফাইল আগে জমা হয়েছে। Duplicate Slip Block করা হয়েছে।";$("saveStatus").className="status bad";alert("একই Bank Slip ফাইল আগে জমা হয়েছে। এই এন্ট্রি Save করা যাবে না।");return}
- const dup=records.some(x=>x.paymentDate===d.paymentDate&&x.distributorCode===d.distributorCode&&x.bankAmount===d.bankAmount&&String(x.bankName||"").toLowerCase()===d.bankName.toLowerCase());
+ const dup=records.some(x=>x.paymentDate===d.paymentDate&&x.distributorCode===d.distributorCode&&(norm(d.distributorCode)!=="NEW"||norm(x.dealerName)===norm(d.dealerName))&&x.bankAmount===d.bankAmount&&String(x.bankName||"").toLowerCase()===d.bankName.toLowerCase());
  if(dup&&!confirm("একই Date + Distributor Code + Amount + Bank-এর Entry আছে। তারপরও Save করবেন?"))return;
  if(slipFile){try{await saveSlip(d.id,slipFile)}catch(err){$("saveStatus").textContent="স্লিপ লোকালি সংরক্ষণ করা যায়নি। Browser Storage পরীক্ষা করুন।";$("saveStatus").className="status bad";return}}
  records.unshift(d);persist();$("saveStatus").textContent="এই Browser-এ Payment Entry সংরক্ষিত হয়েছে। এটি Cloud-এ Upload হয়নি।";$("saveStatus").className="status good";e.target.reset();});
