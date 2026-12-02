@@ -191,7 +191,7 @@ $("backupBtn").addEventListener("click",async()=>{
   const blob=new Blob([JSON.stringify(payload)],{type:"application/json"});
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;
   a.download="db-payment-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-  $("backupStatus").textContent=records.length+"টি Payment Record এবং "+slips.length+"টি Bank Slip Image-সহ Backup তৈরি হয়েছে।";
+  $("backupStatus").textContent=records.length+"টি Payment Record, "+slips.length+"টি Slip Image এবং "+auditLogs.length+"টি Edit/Delete Audit-সহ Backup তৈরি হয়েছে।";
   $("backupStatus").className="status good";
  }catch(err){$("backupStatus").textContent="Backup তৈরি করা যায়নি: "+err.message;$("backupStatus").className="status bad"}
  finally{btn.disabled=false}
@@ -213,7 +213,7 @@ $("restoreFile").addEventListener("change",async e=>{
   const db=await slipDB();
   await new Promise((resolve,reject)=>{const tx=db.transaction("slips","readwrite");const store=tx.objectStore("slips");store.clear();for(const item of incomingSlips){if(!item||typeof item.id!=="string"||typeof item.data!=="string")throw new Error("Backup-এর Slip Image Data সঠিক নয়।");store.put(dataURLToBlob(item.data),item.id)}tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Slip Restore বাতিল হয়েছে"))});
   localStorage.setItem(STORE,JSON.stringify(incoming));records=incoming;distributors=incomingDistributors;employees=incomingEmployees;auditLogs=incomingAudit;localStorage.setItem(AUDIT_STORE,JSON.stringify(auditLogs));saveMasters();render();
-  $("backupStatus").textContent=incoming.length+"টি Payment Record এবং "+incomingSlips.length+"টি Slip Image সফলভাবে Restore হয়েছে।";
+  $("backupStatus").textContent=incoming.length+"টি Payment Record, "+incomingSlips.length+"টি Slip Image এবং "+incomingAudit.length+"টি Edit/Delete Audit সফলভাবে Restore হয়েছে।";
   $("backupStatus").className="status good";
  }catch(err){$("backupStatus").textContent="Restore করা যায়নি: "+err.message;$("backupStatus").className="status bad"}
  finally{e.target.value=""}
