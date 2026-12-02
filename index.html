@@ -246,7 +246,7 @@ function parseMessage(s){
  return out;
 }
 $("parseBtn").addEventListener("click",()=>{const s=$("pasteBox").value.trim();if(!s){$("parseStatus").textContent="আগে Payment Message Paste করুন।";$("parseStatus").className="status bad";return}
- const data=parseMessage(s);let count=0;for(const [k,v] of Object.entries(data)){if($(k)){ $(k).value=v;count++}}
+ const data=parseMessage(s);let count=0;for(const [k,v] of Object.entries(data)){if($(k)&&!["region","area","dbPoint","dealerName","zone"].includes(k)){ $(k).value=v;count++}}if(data.distributorCode){setDistributorSelection(data.distributorCode);if($("distributorCode").value)count+=5}
  $("parseStatus").textContent=count?count+"টি Field শনাক্ত হয়েছে। Submit করার আগে তথ্য যাচাই করুন।":"কোনো পরিচিত Field শনাক্ত হয়নি। Label ও Colon (:) যাচাই করুন।";
  $("parseStatus").className="status "+(count?"good":"bad");
 });
