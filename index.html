@@ -23,6 +23,30 @@ input,select,textarea{font-size:13px}label{font-size:11px}table{font-size:12px}t
 @media(max-width:480px){.top{padding-left:14px;padding-right:14px}.wrap{padding:0 10px}.panel{padding:12px}.stats{gap:8px}.stat strong{font-size:18px}.top-online-row{font-size:11px}.top-online-value{font-size:11px}}
 @media(max-width:760px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stats{grid-template-columns:1fr 1fr}.panel{padding:15px}.wrap{margin:15px auto}}
 @media(max-width:480px){.grid{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}.brand{font-size:19px}}
+
+/* Consistent smart-office visual system */
+:root{--ink:#24364b;--muted:#718096;--line:#e5ebf2;--surface:#fff;--blue-soft:#edf4ff;--green-soft:#eaf7ef;--purple-soft:#f3edff;--orange-soft:#fff4e8;--red-soft:#fff0ef}
+body{color:var(--ink);background:#f4f7fb}
+.brand{color:#fff}.sub{color:#dbeafe}
+.panel h2{color:var(--navy);font-weight:750}
+.page>.panel:nth-of-type(odd) h2{border-left:3px solid var(--blue);padding-left:9px}
+label{color:#405873}
+input:focus,select:focus,textarea:focus{outline:2px solid #93b4ff;outline-offset:1px;border-color:var(--blue)}
+input::placeholder,textarea::placeholder{color:#9aa8b8}
+th{background:#edf3fa;color:#294765;font-weight:750}
+tbody tr:nth-child(even){background:#fafcff}
+tbody tr:hover{background:#f0f6ff}
+.btn{transition:background-color .12s ease}
+.btn.secondary{background:var(--blue-soft);color:#2456a6}
+.btn.green{background:var(--green);color:#fff}
+.btn.danger{background:var(--red);color:#fff}
+.btn.purple{background:#7044bd;color:#fff}
+.status.good{color:#137a4c;font-weight:650}.status.bad{color:#b42318;font-weight:650}
+.badge-online{color:#087f5b;background:var(--green-soft)}
+.badge-cash{color:#a85c00;background:var(--orange-soft)}
+.small-action{font-size:10px!important;padding:4px 7px!important;min-height:26px}
+@media(max-width:480px){.tabs{gap:5px}.tab{padding:7px 9px;font-size:11px}.actions{gap:6px}.btn{padding:7px 9px}.tablewrap{border-radius:8px}}
+
 #loginGate{position:fixed;inset:0;background:#eef3f8;z-index:99;display:flex;align-items:center;justify-content:center;padding:18px}#loginGate .loginbox{width:min(440px,100%);background:#fff;border:1px solid #dce5ee;border-radius:16px;padding:24px;box-shadow:0 12px 40px #102a4320}#loginGate h2{margin:0 0 8px}#loginGate .field{margin-top:14px}#loginGate .btn{width:100%}#loginGate .muted{line-height:1.6}</style>
 </head>
 <body>
