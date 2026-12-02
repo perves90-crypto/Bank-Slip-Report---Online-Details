@@ -279,6 +279,7 @@ async function refreshStorageHealth(){
  if(navigator.storage?.persisted){try{const yes=await navigator.storage.persisted();$("storageProtectStatus").textContent=yes?"Persistent Storage is active (Browser support অনুযায়ী)।":"Persistent Storage এখনো সক্রিয় নয়। Protect Local Storage চাপুন।"}catch(e){}}
 }
 let lastIntegrityRows=[];
+let lastIntegrityMeta=null;
 async function runDataIntegrityCheck(){
  const status=$("integrityCheckStatus");
  if(String(currentUser?.role||"").toUpperCase()!=="ADMIN"){status.textContent="এই পরীক্ষা শুধু ADMIN করতে পারবেন।";status.className="status bad";return}
@@ -307,7 +308,7 @@ async function runDataIntegrityCheck(){
    ["Duplicate Distributor Code",duplicateDist],["Invalid Distributor Master Row",invalidDist],["Duplicate Employee ID",duplicateEmp],["Invalid Employee Master Row",invalidEmp]
   ];
   const rows=[];
-  for(const [category,items] of groups){rows.push({category,item:"",status:items.length?"ISSUE":"OK",details:"Count: "+items.length});for(const item of items)rows.push({category,item,status:"ISSUE",details:"Affected ID / Code"})}
+  for(const [category,items] of groups){rows.push({category,item:"",status:items.length?"ISSUE":"OK",details:"Count: "+items.length});for(const item of items)rows.push({category,item,status:"ISSUE",details:"Affected record: "+item})}
   rows.push({category:"Active Admin Account",item:"",status:activeAdmins?"OK":"ISSUE",details:"Active Admin count: "+activeAdmins});
   rows.push({category:"Invalid Audit Entry",item:"",status:invalidAudit?"ISSUE":"OK",details:"Count: "+invalidAudit});
   rows.push({category:"Audit without Payment",item:"",status:orphanAudit?"ISSUE":"OK",details:"Count: "+orphanAudit});
@@ -315,20 +316,27 @@ async function runDataIntegrityCheck(){
   const issueCount=groups.reduce((n,g)=>n+g[1].length,0)+(activeAdmins?0:1)+invalidAudit+orphanAudit;
   const detail="Payment "+records.length+" | Slip "+slipKeys.length+" | Distributor "+distributors.length+" | Employee "+employees.length+" | Audit "+auditLogs.length;
   const summary=groups.map(g=>g[0]+": "+g[1].length).join(" • ")+" • Active Admin: "+activeAdmins+" • Invalid Audit: "+invalidAudit+" • Audit without Payment: "+orphanAudit;
+  lastIntegrityMeta={checkedAt:new Date().toISOString(),issueCount,recordCount:records.length,slipCount:slipKeys.length,distributorCount:distributors.length,employeeCount:employees.length,auditCount:auditLogs.length,activeAdmins,invalidAudit,orphanAudit,summary};
   status.textContent=issueCount?"সতর্কতা: "+issueCount+"টি সমস্যা/পরীক্ষা ব্যর্থ। "+detail+" | "+summary:"সফল: কোনো Data Integrity সমস্যা পাওয়া যায়নি। "+detail+" | "+summary;
   status.className=issueCount?"status bad":"status good";
- }catch(e){lastIntegrityRows=[];status.textContent="পরীক্ষা সম্পন্ন হয়নি: "+e.message;status.className="status bad"}
+ }catch(e){lastIntegrityRows=[];lastIntegrityMeta=null;status.textContent="পরীক্ষা সম্পন্ন হয়নি: "+e.message;status.className="status bad"}
 }
 async function exportIntegrityReport(){
  if(String(currentUser?.role||"").toUpperCase()!=="ADMIN"){alert("শুধু ADMIN এই রিপোর্ট Export করতে পারবেন।");return}
  if(!lastIntegrityRows.length){alert("আগে Data Integrity Check চালান।");return}
  try{
-  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Integrity Check");
+  const wb=new ExcelJS.Workbook(),summaryWs=wb.addWorksheet("Check Summary"),ws=wb.addWorksheet("Integrity Check");
+  const meta=lastIntegrityMeta||{checkedAt:new Date().toISOString(),issueCount:"N/A"};
+  summaryWs.addRows([["Data Integrity Check Report"],["Checked At",meta.checkedAt],["Overall Status",meta.issueCount===0?"PASS":"ISSUES FOUND"],["Issue Count",meta.issueCount],["Payment Records",meta.recordCount],["Slip Images",meta.slipCount],["Distributor Master Rows",meta.distributorCount],["Employee Master Rows",meta.employeeCount],["Audit Log Rows",meta.auditCount],["Active Admin Accounts",meta.activeAdmins],["Invalid Audit Entries",meta.invalidAudit],["Audit without Payment",meta.orphanAudit],["Category Summary",meta.summary||""]]);
+  summaryWs.getRow(1).font={bold:true,size:14,color:{argb:"FFFFFFFF"}};
+  summaryWs.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176B87"}};
+  summaryWs.columns=[{width:30},{width:90}];
   ws.addRow(["Category","Affected ID / Code","Status","Details"]);
   lastIntegrityRows.forEach(x=>ws.addRow([x.category,x.item,x.status,x.details]));
   ws.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};
   ws.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176B87"}};
-  ws.columns=[{width:34},{width:28},{width:14},{width:34}];
+  ws.columns=[{width:34},{width:28},{width:14},{width:42}];
+  ws.autoFilter={from:"A1",to:"D"+ws.rowCount};
   const b=await wb.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([b],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
   const a=document.createElement("a");a.href=url;a.download="db-payment-integrity-report-"+new Date().toISOString().slice(0,10)+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(e){alert("Integrity Report Export ব্যর্থ: "+e.message)}
