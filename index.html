@@ -153,7 +153,7 @@ $("paymentForm").addEventListener("submit",async e=>{e.preventDefault();const d=
  const slipFile=$("slipFile").files[0]||null;d.slipFileName=slipFile?.name||(existing?.slipFileName||"");d.slipFileHash=existing?.slipFileHash||"";
  if(slipFile&&!["image/jpeg","image/png"].includes(slipFile.type)){alert("শুধু JPG অথবা PNG Bank Slip গ্রহণযোগ্য। PDF/অন্য ফাইল গ্রহণ করা হবে না।");return}
  if(slipFile&&slipFile.size>8*1024*1024){alert("Bank Slip ছবির সর্বোচ্চ সাইজ 8 MB।");return}
- try{d.slipFileHash=slipFile?await sha256File(slipFile):""}catch(err){$("saveStatus").textContent="স্লিপ ফাইল যাচাই করা যায়নি। আবার চেষ্টা করুন।";$("saveStatus").className="status bad";return}
+ try{d.slipFileHash=slipFile?await sha256File(slipFile):(existing?.slipFileHash||"")}catch(err){$("saveStatus").textContent="স্লিপ ফাইল যাচাই করা যায়নি। আবার চেষ্টা করুন।";$("saveStatus").className="status bad";return}
  const sameSlip=!!d.slipFileHash&&records.some(x=>x.id!==d.id&&x.slipFileHash===d.slipFileHash);
  if(sameSlip){$("saveStatus").textContent="এই একই Bank Slip ফাইল আগে জমা হয়েছে। Duplicate Slip Block করা হয়েছে।";$("saveStatus").className="status bad";alert("একই Bank Slip ফাইল আগে জমা হয়েছে। এই এন্ট্রি Save করা যাবে না।");return}
  const dup=records.some(x=>x.id!==d.id&&x.paymentDate===d.paymentDate&&x.distributorCode===d.distributorCode&&(norm(d.distributorCode)!=="NEW"||norm(x.dealerName)===norm(d.dealerName))&&x.bankAmount===d.bankAmount&&String(x.bankName||"").toLowerCase()===d.bankName.toLowerCase());
