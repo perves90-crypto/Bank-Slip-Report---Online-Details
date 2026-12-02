@@ -509,6 +509,52 @@ async function exportMaster(type){
  rows.forEach(r=>ws.addRow(r));ws.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};ws.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176B87"}};ws.columns=rows[0].map((_,i)=>({width:i===1?24:20}));
  const b=await wb.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([b],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})),a=document.createElement("a");a.href=url;a.download=type+"-master.xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+
+function dbAudit(action,reason,db){auditLogs.unshift({auditId:crypto.randomUUID?crypto.randomUUID():String(Date.now()),action,reason,actionAt:new Date().toISOString(),employeeId:currentUser?.employeeId||"",role:currentUser?.role||"",employeeName:currentUser?.employeeName||"",recordId:db.dbId,distributorCode:db.distributorCode||"NEW",dealerName:db.dealerName,region:db.region,area:db.area,dbPoint:db.dbPoint,beforeAmount:"",afterAmount:"",beforeData:null,afterData:{...db}});localStorage.setItem(AUDIT_STORE,JSON.stringify(auditLogs))}
+function renderDbManagement(){
+ if(!currentUser)return;const role=currentUser.role,isRsm=role==="RSM",isAsm=role==="ASM";
+ const tab=document.querySelector('[data-tab="dbmanage"]');if(tab)tab.style.display=isRsm||isAsm?"":"none";
+ $("dbmanage").classList.toggle("hide",!isRsm&&!isAsm);
+ $("newDbRegion").value=currentUser.region||"";$("newDbRegion").readOnly=true;
+ $("newDbArea").value=isAsm?(currentUser.area||""):$("newDbArea").value;$("newDbArea").readOnly=isAsm;
+ $("newDbStatusWrap").style.display=isRsm?"":"none";$("pendingDbPanel").style.display=isRsm?"":"none";
+ const apps=dbApplications.filter(a=>a.status==="Pending"&&norm(a.region)===norm(currentUser.region)&&isRsm);
+ $("pendingDbRows").innerHTML=apps.length?apps.map(a=>'<tr><td>'+esc(a.dealerName)+'</td><td>'+esc(a.region)+'</td><td>'+esc(a.area)+'</td><td>'+esc(a.dbPoint)+'</td><td>'+esc(a.mobile)+'</td><td>'+esc(a.createdBy)+'</td><td><button class="btn green small-action" data-approve-db="'+esc(a.appId)+'">Approve Active</button> <button class="btn secondary small-action" data-approve-inactive="'+esc(a.appId)+'">Approve Inactive</button> <button class="btn danger small-action" data-reject-db="'+esc(a.appId)+'">Reject</button></td></tr>').join(""):'<tr><td colspan="7" class="empty">Approval Pending নেই</td></tr>';
+ const scoped=distributors.filter(x=>canSeeDb(x));const pending=scoped.filter(x=>!String(x.distributorCode||"").trim());
+ $("pendingCodeRows").innerHTML=isRsm?(pending.length?pending.map(x=>'<tr><td>'+esc(x.dealerName)+'</td><td>'+esc(x.region)+' / '+esc(x.area)+'</td><td>'+esc(x.dbPoint)+'</td><td>NEW</td><td><input id="code-'+esc(x.dbId)+'" placeholder="Actual DB Code" style="width:130px"></td><td><button class="btn green small-action" data-set-code="'+esc(x.dbId)+'">Update Code</button></td></tr>').join(""):'<tr><td colspan="6" class="empty">কোনো Pending DB Code নেই</td></tr>'):'<tr><td colspan="6" class="empty">শুধু RSM Code Update করতে পারবেন</td></tr>';
+ const controlled=scoped.filter(x=>isRsm);
+ $("dbStatusRows").innerHTML=controlled.length?controlled.map(x=>'<tr><td>'+esc(x.dealerName)+'</td><td>'+esc(x.distributorCode||"NEW")+'</td><td>'+esc(x.area)+'</td><td>'+esc(x.dbPoint)+'</td><td><b style="color:'+(String(x.status||"Active").toUpperCase()==="ACTIVE"?"#16834b":"#c62828")+'">'+esc(x.status||"Active")+'</b></td><td><button class="btn '+(String(x.status||"Active").toUpperCase()==="ACTIVE"?"danger":"green")+' small-action" data-toggle-db="'+esc(x.dbId)+'">'+(String(x.status||"Active").toUpperCase()==="ACTIVE"?"Set Inactive":"Set Active")+'</button></td></tr>').join(""):'<tr><td colspan="6" class="empty">এই Region-এ DB নেই</td></tr>';
+}
+$("createDbRequest").addEventListener("click",()=>{
+ if(!["RSM","ASM"].includes(currentUser?.role)){alert("শুধু ASM অথবা RSM New DB তৈরি করতে পারবেন।");return}
+ const item={appId:crypto.randomUUID?crypto.randomUUID():String(Date.now()),dealerName:$("newDbName").value.trim(),region:$("newDbRegion").value.trim(),area:$("newDbArea").value.trim(),dbPoint:$("newDbPoint").value.trim(),mobile:$("newDbMobile").value.trim(),createdBy:currentUser.employeeId,createdRole:currentUser.role,createdAt:new Date().toISOString(),status:"Pending"};
+ if(!item.dealerName||!item.region||!item.area||!item.dbPoint){alert("Region, Area, DB Point ও DB Name পূরণ করুন।");return}
+ if(currentUser.role==="ASM"&&(norm(item.region)!==norm(currentUser.region)||norm(item.area)!==norm(currentUser.area))){alert("ASM শুধু নিজের Region ও Area-তে আবেদন করতে পারবেন।");return}
+ if(distributors.some(x=>norm(x.dealerName)===norm(item.dealerName)&&norm(x.region)===norm(item.region)&&norm(x.area)===norm(item.area))){alert("একই Region/Area-তে এই DB Name আগে আছে।");return}
+ if(currentUser.role==="RSM"){item.status="Approved";item.reviewedBy=currentUser.employeeId;item.dbStatus=$("newDbStatus").value;const db={dbId:"db-"+item.appId,distributorCode:"",dealerName:item.dealerName,region:item.region,area:item.area,zone:item.dbPoint,dbPoint:item.dbPoint,mobile:item.mobile,status:item.dbStatus,createdFrom:"RSM"};distributors.push(db);dbApplications.unshift(item);saveMasters();dbAudit("DB_CREATE","RSM সরাসরি New DB তৈরি করেছেন",db);$("newDbStatusMsg").textContent="RSM-এর তৈরি DB Master-এ যুক্ত হয়েছে। Status: "+db.status}
+ else{if(dbApplications.some(x=>x.status==="Pending"&&norm(x.dealerName)===norm(item.dealerName)&&norm(x.region)===norm(item.region)&&norm(x.area)===norm(item.area))){alert("একই New DB আবেদন Pending আছে।");return}dbApplications.unshift(item);localStorage.setItem(DB_APP_STORE,JSON.stringify(dbApplications));$("newDbStatusMsg").textContent="New DB আবেদন RSM Approval-এর জন্য পাঠানো হয়েছে।"}
+ $("newDbStatusMsg").className="status good";["newDbName","newDbPoint","newDbMobile"].forEach(id=>$(id).value="");renderDbManagement();
+});
+$("pendingDbRows").addEventListener("click",e=>{
+ const b=e.target.closest("button[data-approve-db],button[data-approve-inactive],button[data-reject-db]");if(!b||currentUser?.role!=="RSM")return;
+ const appId=b.dataset.approveDb||b.dataset.approveInactive||b.dataset.rejectDb,a=dbApplications.find(x=>x.appId===appId);if(!a||a.status!=="Pending")return;
+ if(b.dataset.rejectDb){const reason=prompt("Reject করার কারণ লিখুন:");if(reason===null||!reason.trim())return;a.status="Rejected";a.reviewedBy=currentUser.employeeId;a.reviewReason=reason.trim()}
+ else{const status=b.dataset.approveInactive?"Inactive":"Active";if(distributors.some(x=>norm(x.dealerName)===norm(a.dealerName)&&norm(x.region)===norm(a.region)&&norm(x.area)===norm(a.area))){alert("একই Region/Area-তে এই DB Name আগে আছে।");return}const db={dbId:"db-"+a.appId,distributorCode:"",dealerName:a.dealerName,region:a.region,area:a.area,zone:a.dbPoint,dbPoint:a.dbPoint,mobile:a.mobile,status,createdFrom:"ASM"};distributors.push(db);a.status="Approved";a.dbStatus=status;a.reviewedBy=currentUser.employeeId;saveMasters();dbAudit("DB_APPROVE","ASM-এর New DB আবেদন RSM অনুমোদন করেছেন",db)}
+ localStorage.setItem(DB_APP_STORE,JSON.stringify(dbApplications));renderDbManagement();
+});
+$("pendingCodeRows").addEventListener("click",e=>{
+ const b=e.target.closest("button[data-set-code]");if(!b||currentUser?.role!=="RSM")return;const db=distributors.find(x=>x.dbId===b.dataset.setCode);if(!db)return;
+ const code=$("code-"+db.dbId).value.trim();if(!code){alert("Actual DB Code লিখুন।");return}
+ if(distributors.some(x=>x.dbId!==db.dbId&&norm(x.distributorCode)===norm(code))){alert("এই DB Code অন্য Distributor-এর নামে আছে।");return}
+ const reason=prompt("DB Code Update-এর কারণ লিখুন:");if(reason===null||!reason.trim())return;const oldCode=db.distributorCode||"NEW";db.distributorCode=code;
+ records.forEach(r=>{if(r.dbId===db.dbId){r.distributorCode=code;r.dealerName=db.dealerName;r.region=db.region;r.area=db.area;r.dbPoint=db.dbPoint}});
+ localStorage.setItem(STORE,JSON.stringify(records));saveMasters();dbAudit("DB_CODE_UPDATE","Code "+oldCode+" থেকে "+code+" করা হয়েছে। "+reason.trim(),db);render();renderDbManagement();alert("DB Code Update হয়েছে। আগের NEW Payment একই DB Code-এর সঙ্গে যুক্ত হয়েছে।");
+});
+$("dbStatusRows").addEventListener("click",e=>{
+ const b=e.target.closest("button[data-toggle-db]");if(!b||currentUser?.role!=="RSM")return;const db=distributors.find(x=>x.dbId===b.dataset.toggleDb);if(!db||norm(db.region)!==norm(currentUser.region))return;
+ const next=String(db.status||"Active").toUpperCase()==="ACTIVE"?"Inactive":"Active",reason=prompt("DB "+next+" করার কারণ লিখুন:");if(reason===null||!reason.trim())return;db.status=next;saveMasters();dbAudit("DB_STATUS_"+next.toUpperCase(),reason.trim(),db);renderDbManagement();
+});
+
 function renderMasters(){
  $("distributorRows").innerHTML=distributors.length?distributors.map(x=>"<tr><td>"+esc(x.distributorCode)+"</td><td>"+esc(x.dealerName)+"</td><td>"+esc(x.region)+"</td><td>"+esc(x.area)+"</td><td>"+esc(x.zone)+"</td><td>"+esc(x.dbPoint)+"</td><td>"+esc(x.mobile)+"</td></tr>").join(""):'<tr><td colspan="7" class="empty">Distributor Master খালি</td></tr>';
  $("employeeRows").innerHTML=employees.length?employees.map(x=>"<tr><td>"+esc(x.employeeId)+"</td><td>"+esc(x.employeeName)+"</td><td>"+esc(x.mobile)+"</td><td>"+esc(x.role)+"</td><td>"+esc(x.region)+"</td><td>"+esc(x.area)+"</td><td>"+esc(x.assignedDistributors)+"</td><td>"+esc(x.status)+"</td></tr>").join(""):'<tr><td colspan="8" class="empty">Employee Master খালি</td></tr>';
