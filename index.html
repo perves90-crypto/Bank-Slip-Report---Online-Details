@@ -153,7 +153,7 @@ tbody tr:hover{background:#f0f6ff}
      <div class="stat"><small>Bank Slip Images</small><strong id="storageSlipCount">0</strong></div>
     </div>
     <p class="muted" id="storageUsageText">Storage usage checking…</p>
-    <div class="actions"><button class="btn secondary" id="refreshStorageBtn">Refresh Storage Status</button><button class="btn green" id="persistStorageBtn">Protect Local Storage</button><button class="btn" id="integrityCheckBtn">Run Data Integrity Check (Admin)</button></div>
+    <div class="actions"><button class="btn secondary" id="refreshStorageBtn">Refresh Storage Status</button><button class="btn green" id="persistStorageBtn">Protect Local Storage</button><button class="btn" id="integrityCheckBtn">Run Data Integrity Check (Admin)</button><button class="btn secondary" id="exportIntegrityBtn">Export Integrity Report (Excel)</button></div>
     <div class="status muted" id="integrityCheckStatus">Admin Login করে Local Data ও Bank Slip-এর সামঞ্জস্য পরীক্ষা করুন।</div>
     <div class="status muted" id="storageProtectStatus">Browser support অনুযায়ী Storage Persistence চালু করার অনুরোধ করা যাবে। এটি Backup-এর বিকল্প নয়।</div>
    </div>
@@ -278,6 +278,7 @@ async function refreshStorageHealth(){
  $("storageUsageText").textContent=usageText;
  if(navigator.storage?.persisted){try{const yes=await navigator.storage.persisted();$("storageProtectStatus").textContent=yes?"Persistent Storage is active (Browser support অনুযায়ী)।":"Persistent Storage এখনো সক্রিয় নয়। Protect Local Storage চাপুন।"}catch(e){}}
 }
+let lastIntegrityRows=[];
 async function runDataIntegrityCheck(){
  const status=$("integrityCheckStatus");
  if(String(currentUser?.role||"").toUpperCase()!=="ADMIN"){status.textContent="এই পরীক্ষা শুধু ADMIN করতে পারবেন।";status.className="status bad";return}
@@ -305,13 +306,34 @@ async function runDataIntegrityCheck(){
    ["Duplicate Payment ID",duplicateIds],["Invalid Payment Amount",invalidAmounts],["Missing/Invalid Slip",missingSlips],["Orphan Slip",orphanSlips],
    ["Duplicate Distributor Code",duplicateDist],["Invalid Distributor Master Row",invalidDist],["Duplicate Employee ID",duplicateEmp],["Invalid Employee Master Row",invalidEmp]
   ];
+  const rows=[];
+  for(const [category,items] of groups){rows.push({category,item:"",status:items.length?"ISSUE":"OK",details:"Count: "+items.length});for(const item of items)rows.push({category,item,status:"ISSUE",details:"Affected ID / Code"})}
+  rows.push({category:"Active Admin Account",item:"",status:activeAdmins?"OK":"ISSUE",details:"Active Admin count: "+activeAdmins});
+  rows.push({category:"Invalid Audit Entry",item:"",status:invalidAudit?"ISSUE":"OK",details:"Count: "+invalidAudit});
+  rows.push({category:"Audit without Payment",item:"",status:orphanAudit?"ISSUE":"OK",details:"Count: "+orphanAudit});
+  lastIntegrityRows=rows;
   const issueCount=groups.reduce((n,g)=>n+g[1].length,0)+(activeAdmins?0:1)+invalidAudit+orphanAudit;
   const detail="Payment "+records.length+" | Slip "+slipKeys.length+" | Distributor "+distributors.length+" | Employee "+employees.length+" | Audit "+auditLogs.length;
   const summary=groups.map(g=>g[0]+": "+g[1].length).join(" • ")+" • Active Admin: "+activeAdmins+" • Invalid Audit: "+invalidAudit+" • Audit without Payment: "+orphanAudit;
   status.textContent=issueCount?"সতর্কতা: "+issueCount+"টি সমস্যা/পরীক্ষা ব্যর্থ। "+detail+" | "+summary:"সফল: কোনো Data Integrity সমস্যা পাওয়া যায়নি। "+detail+" | "+summary;
   status.className=issueCount?"status bad":"status good";
- }catch(e){status.textContent="পরীক্ষা সম্পন্ন হয়নি: "+e.message;status.className="status bad"}
+ }catch(e){lastIntegrityRows=[];status.textContent="পরীক্ষা সম্পন্ন হয়নি: "+e.message;status.className="status bad"}
 }
+async function exportIntegrityReport(){
+ if(String(currentUser?.role||"").toUpperCase()!=="ADMIN"){alert("শুধু ADMIN এই রিপোর্ট Export করতে পারবেন।");return}
+ if(!lastIntegrityRows.length){alert("আগে Data Integrity Check চালান।");return}
+ try{
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Integrity Check");
+  ws.addRow(["Category","Affected ID / Code","Status","Details"]);
+  lastIntegrityRows.forEach(x=>ws.addRow([x.category,x.item,x.status,x.details]));
+  ws.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};
+  ws.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF176B87"}};
+  ws.columns=[{width:34},{width:28},{width:14},{width:34}];
+  const b=await wb.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([b],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  const a=document.createElement("a");a.href=url;a.download="db-payment-integrity-report-"+new Date().toISOString().slice(0,10)+".xlsx";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(e){alert("Integrity Report Export ব্যর্থ: "+e.message)}
+}
+$("exportIntegrityBtn").addEventListener("click",exportIntegrityReport);
 $("integrityCheckBtn").addEventListener("click",runDataIntegrityCheck);
 function renderAudit(){
  const panel=$("auditAdminPanel");if(!panel)return;const isAdmin=String(currentUser?.role||"").toUpperCase()==="ADMIN";panel.classList.toggle("hide",!isAdmin);if(!isAdmin)return;
