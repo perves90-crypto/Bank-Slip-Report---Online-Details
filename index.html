@@ -116,7 +116,8 @@ const STORE="db_payment_preview_records_v1";
 const DIST_STORE="db_payment_distributor_master_v1";
 const EMP_STORE="db_payment_employee_master_v1";
 const AUDIT_STORE="db_payment_audit_log_v1";
-let distributors=loadMaster(DIST_STORE),employees=loadMaster(EMP_STORE);\nlet currentUser=null;
+let distributors=loadMaster(DIST_STORE),employees=loadMaster(EMP_STORE);
+let currentUser=null;
 function loadMaster(key){try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?v:[]}catch{return []}}
 function saveMasters(){localStorage.setItem(DIST_STORE,JSON.stringify(distributors));localStorage.setItem(EMP_STORE,JSON.stringify(employees));renderMasters()}
 function norm(v){return String(v??"").trim().toLowerCase()}
@@ -250,7 +251,8 @@ async function importMaster(file,type){
   const item={distributorCode:cell(row,headers,"Distributor Code","Code","DB Code"),dealerName:cell(row,headers,"Dealer Name","Distributor Name","DB Name"),region:cell(row,headers,"Region"),area:cell(row,headers,"Area"),zone:cell(row,headers,"Zone"),dbPoint:cell(row,headers,"DB Point","Point"),mobile:cell(row,headers,"Mobile","Phone")};
   if(item.distributorCode)out.push(item);
  }else{
-  const item={employeeId:cell(row,headers,"Employee ID","Employee Code","ID"),employeeName:cell(row,headers,"Employee Name","Name","DB Name"),mobile:cell(row,headers,"Mobile","Phone","Mobile Number"),role:cell(row,headers,"Role").toUpperCase(),region:cell(row,headers,"Region"),area:cell(row,headers,"Area"),dbPoint:cell(row,headers,"DB Point"),dbName:cell(row,headers,"DB Name","Dealer Name"),dbCode:cell(row,headers,"DB Code","Distributor Code"),assignedDistributors:cell(row,headers,"Assigned Distributors","Distributor Codes","DB Codes"),status:cell(row,headers,"Status")||"Active",passHash:""};\n  const rawPass=cell(row,headers,"PASS","Password");if(rawPass)item.passHash=await hashText(rawPass);if(item.dbCode)item.assignedDistributors=item.assignedDistributors||item.dbCode;
+  const item={employeeId:cell(row,headers,"Employee ID","Employee Code","ID"),employeeName:cell(row,headers,"Employee Name","Name","DB Name"),mobile:cell(row,headers,"Mobile","Phone","Mobile Number"),role:cell(row,headers,"Role").toUpperCase(),region:cell(row,headers,"Region"),area:cell(row,headers,"Area"),dbPoint:cell(row,headers,"DB Point"),dbName:cell(row,headers,"DB Name","Dealer Name"),dbCode:cell(row,headers,"DB Code","Distributor Code"),assignedDistributors:cell(row,headers,"Assigned Distributors","Distributor Codes","DB Codes"),status:cell(row,headers,"Status")||"Active",passHash:""};
+  const rawPass=cell(row,headers,"PASS","Password");if(rawPass)item.passHash=await hashText(rawPass);if(item.dbCode)item.assignedDistributors=item.assignedDistributors||item.dbCode;
   if(item.employeeId)out.push(item);
  }}
  if(!out.length)throw new Error("কোনো বৈধ Data পাওয়া যায়নি। Header নাম যাচাই করুন।");
