@@ -67,6 +67,12 @@
    <div class="field"><label>Distributor Code</label><input id="filterCode" placeholder="All Distributors"></div>
   </div>
   <div class="actions"><button class="btn" id="filterBtn">Apply Filter</button><button class="btn secondary" id="resetFilter">Reset</button><button class="btn green" id="exportBtn">Export CSV</button></div>
+  <div class="panel" style="margin-top:16px;margin-bottom:0;background:#f8fbfd">
+   <h2>Local Backup & Restore</h2>
+   <p class="muted">আপনার সব Payment Record JSON ফাইলে Backup নিন। পরে একই ফাইল দিয়ে এই Browser-এ Restore করতে পারবেন। Restore করলে বর্তমান রেকর্ড Replace হবে।</p>
+   <div class="actions"><button class="btn green" id="backupBtn">Download Backup (JSON)</button><button class="btn secondary" id="restoreBtn">Restore Backup</button><input id="restoreFile" type="file" accept=".json,application/json" hidden></div>
+   <div id="backupStatus" class="status muted">Backup ফাইল নিরাপদ স্থানে সংরক্ষণ করুন।</div>
+  </div>
  </div>
  <div class="panel"><h2>Payment Records</h2><div class="tablewrap"><table><thead><tr><th>Date</th><th>Dealer</th><th>Code</th><th>Area</th><th>Amount</th><th>Bank</th><th>Mode</th><th>Submitted By</th></tr></thead><tbody id="paymentRows"><tr><td colspan="8" class="empty">এখনো কোনো Payment Entry নেই</td></tr></tbody></table></div></div>
 </section>
@@ -106,7 +112,7 @@ $("parseBtn").addEventListener("click",()=>{const s=$("pasteBox").value.trim();i
  $("parseStatus").className="status "+(count?"good":"bad");
 });
 $("clearPaste").addEventListener("click",()=>{$("pasteBox").value="";$("parseStatus").textContent="Message cleared.";});
-$("paymentForm").addEventListener("submit",e=>{e.preventDefault();const d=Object.fromEntries(["paymentDate","region","area","zone","dealerName","distributorCode","bankAmount","bankName","branchName","paymentMode","submittedBy"].map(k=>[k,$(k).value.trim()]));
+$("paymentForm").addEventListener("submit",async e=>{e.preventDefault();const d=Object.fromEntries(["paymentDate","region","area","zone","dealerName","distributorCode","bankAmount","bankName","branchName","paymentMode","submittedBy"].map(k=>[k,$(k).value.trim()]));
  d.bankAmount=Number(d.bankAmount);d.id=crypto.randomUUID?crypto.randomUUID():String(Date.now());d.savedAt=new Date().toISOString();
  const slipFile=$("slipFile").files[0]||null;d.slipFileName=slipFile?.name||"";
  try{d.slipFileHash=slipFile?await sha256File(slipFile):""}catch(err){$("saveStatus").textContent="স্লিপ ফাইল যাচাই করা যায়নি। আবার চেষ্টা করুন।";$("saveStatus").className="status bad";return}
@@ -122,6 +128,31 @@ function render(){const rows=filtered();$("totalCount").textContent=records.leng
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".page").forEach(x=>x.classList.toggle("hide",x.id!==b.dataset.tab));if(b.dataset.tab==="reports")render()}));
 $("filterBtn").addEventListener("click",render);$("resetFilter").addEventListener("click",()=>{$("fromDate").value="";$("toDate").value="";$("filterCode").value="";render()});
+
+$("backupBtn").addEventListener("click",()=>{
+ const payload={app:"DB Payment Management",version:1,exportedAt:new Date().toISOString(),records};
+ const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;
+ a.download="db-payment-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(url);
+ $("backupStatus").textContent=records.length+"টি Payment Record-এর Backup তৈরি হয়েছে।";
+ $("backupStatus").className="status good";
+});
+$("restoreBtn").addEventListener("click",()=>$("restoreFile").click());
+$("restoreFile").addEventListener("change",async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  const parsed=JSON.parse(await file.text());
+  const incoming=Array.isArray(parsed)?parsed:parsed.records;
+  if(!Array.isArray(incoming))throw new Error("Backup ফাইলে records তালিকা পাওয়া যায়নি।");
+  const valid=incoming.every(x=>x&&typeof x==="object"&&!Array.isArray(x)&&typeof x.paymentDate==="string"&&typeof x.distributorCode==="string"&&Number.isFinite(Number(x.bankAmount)));
+  if(!valid)throw new Error("Backup ফাইলের তথ্য সঠিক নয় বা অসম্পূর্ণ।");
+  if(!confirm("বর্তমান "+records.length+"টি Record-এর পরিবর্তে Backup-এর "+incoming.length+"টি Record Restore হবে। এগোবেন?"))return;
+  localStorage.setItem(STORE,JSON.stringify(incoming));records=incoming;render();
+  $("backupStatus").textContent=incoming.length+"টি Payment Record সফলভাবে Restore হয়েছে।";
+  $("backupStatus").className="status good";
+ }catch(err){$("backupStatus").textContent="Restore করা যায়নি: "+err.message;$("backupStatus").className="status bad"}
+ finally{e.target.value=""}
+});
 $("exportBtn").addEventListener("click",()=>{const data=filtered();if(!data.length){alert("Export করার মতো কোনো Record নেই।");return}const cols=["paymentDate","region","area","zone","dealerName","distributorCode","bankAmount","bankName","branchName","paymentMode","submittedBy","slipFileName"];const csv=[cols.join(","),...data.map(r=>cols.map(k=>'"'+String(r[k]??"").replace(/"/g,'""')+'"').join(","))].join("\r\n");const blob=new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="bank-payment-report.csv";a.click();URL.revokeObjectURL(a.href)});
 render();
 </script>
