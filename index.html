@@ -70,7 +70,7 @@
   <div class="actions"><button class="btn" id="filterBtn">Apply Filter</button><button class="btn secondary" id="resetFilter">Reset</button><button class="btn green" id="exportWithSlipBtn">Export Excel with Bank Slip</button><button class="btn" id="exportWithoutSlipBtn">Export Excel without Bank Slip</button></div>
   <div class="panel" style="margin-top:16px;margin-bottom:0;background:#f8fbfd">
    <h2>Local Backup & Restore</h2>
-   <p class="muted">আপনার সব Payment Record JSON ফাইলে Backup নিন। পরে একই ফাইল দিয়ে এই Browser-এ Restore করতে পারবেন। Restore করলে বর্তমান রেকর্ড Replace হবে।</p>
+   <p class="muted">সব Payment Record এবং সংরক্ষিত JPG/PNG Bank Slip একই JSON Backup-এ থাকবে। Restore করলে বর্তমান Record ও Slip Image Replace হবে।</p>
    <div class="actions"><button class="btn green" id="backupBtn">Download Backup (JSON)</button><button class="btn secondary" id="restoreBtn">Restore Backup</button><input id="restoreFile" type="file" accept=".json,application/json" hidden></div>
    <div id="backupStatus" class="status muted">Backup ফাইল নিরাপদ স্থানে সংরক্ষণ করুন।</div>
   </div>
@@ -137,13 +137,21 @@ function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&l
 document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".page").forEach(x=>x.classList.toggle("hide",x.id!==b.dataset.tab));if(b.dataset.tab==="reports")render()}));
 $("filterBtn").addEventListener("click",render);$("resetFilter").addEventListener("click",()=>{$("fromDate").value="";$("toDate").value="";$("filterCode").value="";render()});
 
-$("backupBtn").addEventListener("click",()=>{
- const payload={app:"DB Payment Management",version:1,exportedAt:new Date().toISOString(),records};
- const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
- const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;
- a.download="db-payment-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();URL.revokeObjectURL(url);
- $("backupStatus").textContent=records.length+"টি Payment Record-এর Backup তৈরি হয়েছে।";
- $("backupStatus").className="status good";
+function blobToDataURL(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})}
+function dataURLToBlob(dataURL){const parts=dataURL.split(",");const mime=(parts[0].match(/data:(.*?);base64/)||[])[1];if(!["image/jpeg","image/png"].includes(mime))throw new Error("Backup-এ অসমর্থিত Slip Image Type পাওয়া গেছে।");const bytes=atob(parts[1]);const arr=new Uint8Array(bytes.length);for(let i=0;i<bytes.length;i++)arr[i]=bytes.charCodeAt(i);return new Blob([arr],{type:mime})}
+$("backupBtn").addEventListener("click",async()=>{
+ const btn=$("backupBtn");btn.disabled=true;
+ try{
+  const slips=[];
+  for(const r of records){if(r.id){const image=await getSlip(r.id);if(image)slips.push({id:r.id,name:r.slipFileName||"",type:image.type,data:await blobToDataURL(image)})}}
+  const payload={app:"DB Payment Management",version:2,exportedAt:new Date().toISOString(),records,slips};
+  const blob=new Blob([JSON.stringify(payload)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;
+  a.download="db-payment-backup-"+new Date().toISOString().slice(0,10)+".json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  $("backupStatus").textContent=records.length+"টি Payment Record এবং "+slips.length+"টি Bank Slip Image-সহ Backup তৈরি হয়েছে।";
+  $("backupStatus").className="status good";
+ }catch(err){$("backupStatus").textContent="Backup তৈরি করা যায়নি: "+err.message;$("backupStatus").className="status bad"}
+ finally{btn.disabled=false}
 });
 $("restoreBtn").addEventListener("click",()=>$("restoreFile").click());
 $("restoreFile").addEventListener("change",async e=>{
@@ -151,12 +159,15 @@ $("restoreFile").addEventListener("change",async e=>{
  try{
   const parsed=JSON.parse(await file.text());
   const incoming=Array.isArray(parsed)?parsed:parsed.records;
+  const incomingSlips=Array.isArray(parsed.slips)?parsed.slips:[];
   if(!Array.isArray(incoming))throw new Error("Backup ফাইলে records তালিকা পাওয়া যায়নি।");
   const valid=incoming.every(x=>x&&typeof x==="object"&&!Array.isArray(x)&&typeof x.paymentDate==="string"&&typeof x.distributorCode==="string"&&Number.isFinite(Number(x.bankAmount)));
   if(!valid)throw new Error("Backup ফাইলের তথ্য সঠিক নয় বা অসম্পূর্ণ।");
-  if(!confirm("বর্তমান "+records.length+"টি Record-এর পরিবর্তে Backup-এর "+incoming.length+"টি Record Restore হবে। এগোবেন?"))return;
+  if(!confirm("বর্তমান "+records.length+"টি Record-এর পরিবর্তে Backup-এর "+incoming.length+"টি Record এবং "+incomingSlips.length+"টি Slip Image Restore হবে। এগোবেন?"))return;
+  const db=await slipDB();
+  await new Promise((resolve,reject)=>{const tx=db.transaction("slips","readwrite");const store=tx.objectStore("slips");store.clear();for(const item of incomingSlips){if(!item||typeof item.id!=="string"||typeof item.data!=="string")throw new Error("Backup-এর Slip Image Data সঠিক নয়।");store.put(dataURLToBlob(item.data),item.id)}tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Slip Restore বাতিল হয়েছে"))});
   localStorage.setItem(STORE,JSON.stringify(incoming));records=incoming;render();
-  $("backupStatus").textContent=incoming.length+"টি Payment Record সফলভাবে Restore হয়েছে।";
+  $("backupStatus").textContent=incoming.length+"টি Payment Record এবং "+incomingSlips.length+"টি Slip Image সফলভাবে Restore হয়েছে।";
   $("backupStatus").className="status good";
  }catch(err){$("backupStatus").textContent="Restore করা যায়নি: "+err.message;$("backupStatus").className="status bad"}
  finally{e.target.value=""}
