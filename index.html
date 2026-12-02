@@ -233,7 +233,7 @@ async function importMaster(file,type){
  const keys=type==="distributor"?out.map(x=>x.distributorCode):out.map(x=>x.employeeId);
  if(new Set(keys.map(norm)).size!==keys.length)throw new Error("Excel ফাইলে Duplicate Code/Employee ID আছে।");
  if(type==="distributor"){const map=new Map(distributors.map(x=>[norm(x.distributorCode),x]));out.forEach(x=>map.set(norm(x.distributorCode),x));distributors=[...map.values()]}
- else{const allowed=["DB","SO","ASM","RSM","ADMIN"];for(const x of out){if(!allowed.includes(x.role))throw new Error("অবৈধ Role: "+x.role+". DB/SO/ASM/RSM/ADMIN ব্যবহার করুন।");if(!x.passHash&&!employees.some(e=>norm(e.employeeId)===norm(x.employeeId)&&e.passHash))throw new Error("Employee "+x.employeeId+"-এর PASS নেই।");if(!["ACTIVE","INACTIVE"].includes(x.status.toUpperCase()))throw new Error("Status শুধু Active অথবা Inactive হবে।")}const map=new Map(employees.map(x=>[norm(x.employeeId),x]));out.forEach(x=>map.set(norm(x.employeeId),x));employees=[...map.values()]}
+ else{const allowed=["DB","SO","ASM","RSM","ADMIN"];for(const x of out){if(!allowed.includes(x.role))throw new Error("অবৈধ Role: "+x.role+". DB/SO/ASM/RSM/ADMIN ব্যবহার করুন।");if(!x.passHash&&!employees.some(e=>norm(e.employeeId)===norm(x.employeeId)&&e.passHash))throw new Error("Employee "+x.employeeId+"-এর PASS নেই।");if(!["ACTIVE","INACTIVE"].includes(x.status.toUpperCase()))throw new Error("Status শুধু Active অথবা Inactive হবে।")}const map=new Map(employees.map(x=>[norm(x.employeeId),x]));out.forEach(x=>{const old=map.get(norm(x.employeeId));if(old&&!x.passHash)x.passHash=old.passHash;map.set(norm(x.employeeId),x)});employees=[...map.values()]}
  saveMasters();return out.length;
 }
 async function exportMaster(type){
