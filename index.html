@@ -428,7 +428,7 @@ $("restoreFile").addEventListener("change",async e=>{
    if(recordIds.has(x.id))throw new Error("Backup-এ Duplicate Payment Record ID আছে: "+x.id);
    recordIds.add(x.id);
   }
-  for(const x of incomingDistributors){if(!x||typeof x!=="object"||typeof x.distributorCode!=="string"||!x.distributorCode.trim())throw new Error("Distributor Master-এর একটি Row সঠিক নয়।")}
+  for(const x of incomingDistributors){if(!x||typeof x!=="object"||typeof x.distributorCode!=="string"||(!x.distributorCode.trim()&&!x.dbId))throw new Error("Distributor Master-এর একটি Row সঠিক নয়.")}
   for(const x of incomingEmployees){if(!x||typeof x!=="object"||typeof x.employeeId!=="string"||!x.employeeId.trim()||!["DB","SO","ASM","RSM","ADMIN"].includes(x.role)||!["ACTIVE","INACTIVE"].includes(String(x.status||"Active").toUpperCase()))throw new Error("Employee Master-এর একটি Row সঠিক নয়।")}
   if(incomingEmployees.length&&!incomingEmployees.some(x=>x.role==="ADMIN"&&String(x.status||"Active").toUpperCase()==="ACTIVE"))throw new Error("Backup Employee Master-এ কমপক্ষে একজন Active ADMIN থাকতে হবে।");
   const slipIds=new Set(),preparedSlips=[];
@@ -441,7 +441,7 @@ $("restoreFile").addEventListener("change",async e=>{
   // Before replacing anything, create a downloadable safety snapshot of the current local data.
   const safetySlips=[];
   for(const r of records){if(r.id){const image=await getSlip(r.id);if(image)safetySlips.push({id:r.id,name:r.slipFileName||"",type:image.type,data:await blobToDataURL(image)})}}
-  const safetyPayload=await sealBackup({app:"DB Payment Management",version:7,exportedAt:new Date().toISOString(),backupType:"PRE_RESTORE_SAFETY",records,slips:safetySlips,distributors,employees,auditLogs});
+  const safetyPayload=await sealBackup({app:"DB Payment Management",version:8,exportedAt:new Date().toISOString(),backupType:"PRE_RESTORE_SAFETY",records,slips:safetySlips,distributors,employees,auditLogs,dbApplications});
   const safetyUrl=URL.createObjectURL(new Blob([JSON.stringify(safetyPayload)],{type:"application/json"}));
   const safetyLink=document.createElement("a");safetyLink.href=safetyUrl;safetyLink.download="db-payment-pre-restore-safety-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";safetyLink.click();setTimeout(()=>URL.revokeObjectURL(safetyUrl),3000);
   const db=await slipDB();
