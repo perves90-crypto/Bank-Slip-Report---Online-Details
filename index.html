@@ -273,7 +273,13 @@ $("restoreFile").addEventListener("change",async e=>{
    const blob=dataURLToBlob(item.data,item.type);slipIds.add(item.id);preparedSlips.push({id:item.id,blob});
   }
   for(const a of incomingAudit){if(!a||typeof a!=="object"||!["EDIT","DELETE"].includes(a.action)||typeof a.recordId!=="string")throw new Error("Edit/Delete Audit-এর একটি Row সঠিক নয়।")}
-  if(!confirm("Restore Preview\nPayment Record: "+incoming.length+"\nBank Slip Image: "+preparedSlips.length+"\nDistributor Master: "+incomingDistributors.length+"\nEmployee Master: "+incomingEmployees.length+"\nEdit/Delete Audit: "+incomingAudit.length+"\n\nবর্তমান ডেটা Replace হবে। আগে বর্তমান ডেটার Backup আছে নিশ্চিত করুন। Restore করবেন?"))return;
+  if(!confirm("Restore Preview\nPayment Record: "+incoming.length+"\nBank Slip Image: "+preparedSlips.length+"\nDistributor Master: "+incomingDistributors.length+"\nEmployee Master: "+incomingEmployees.length+"\nEdit/Delete Audit: "+incomingAudit.length+"\n\nবর্তমান ডেটা Replace হবে। Restore শুরু হলে বর্তমান ডেটার একটি Safety Backup স্বয়ংক্রিয়ভাবে Download হবে। Restore করবেন?"))return;
+  // Before replacing anything, create a downloadable safety snapshot of the current local data.
+  const safetySlips=[];
+  for(const r of records){if(r.id){const image=await getSlip(r.id);if(image)safetySlips.push({id:r.id,name:r.slipFileName||"",type:image.type,data:await blobToDataURL(image)})}}
+  const safetyPayload={app:"DB Payment Management",version:6,exportedAt:new Date().toISOString(),backupType:"PRE_RESTORE_SAFETY",records,slips:safetySlips,distributors,employees,auditLogs};
+  const safetyUrl=URL.createObjectURL(new Blob([JSON.stringify(safetyPayload)],{type:"application/json"}));
+  const safetyLink=document.createElement("a");safetyLink.href=safetyUrl;safetyLink.download="db-payment-pre-restore-safety-"+new Date().toISOString().replace(/[:.]/g,"-")+".json";safetyLink.click();setTimeout(()=>URL.revokeObjectURL(safetyUrl),3000);
   const db=await slipDB();
   await new Promise((resolve,reject)=>{const tx=db.transaction("slips","readwrite");const store=tx.objectStore("slips");store.clear();for(const item of preparedSlips)store.put(item.blob,item.id);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error("Slip Restore বাতিল হয়েছে"))});
   localStorage.setItem(STORE,JSON.stringify(incoming));localStorage.setItem(AUDIT_STORE,JSON.stringify(incomingAudit));localStorage.setItem(DIST_STORE,JSON.stringify(incomingDistributors));localStorage.setItem(EMP_STORE,JSON.stringify(incomingEmployees));
