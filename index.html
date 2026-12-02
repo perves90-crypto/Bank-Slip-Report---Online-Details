@@ -317,21 +317,26 @@ async function importMaster(file,type){
  if(type==="employee"&&employees.length>0&&currentUser?.role!=="ADMIN")throw new Error("Employee Login File পরিবর্তন করতে Admin Login বাধ্যতামূলক।");
  if(!file)throw new Error("আগে Excel ফাইল নির্বাচন করুন।");
  if(!window.ExcelJS)throw new Error("Excel Library লোড হয়নি।");
+ if(!/\.xlsx?$/i.test(file.name))throw new Error("শুধু Excel .xlsx অথবা .xls ফাইল গ্রহণযোগ্য।");
+ if(file.size>25*1024*1024)throw new Error("Excel ফাইল সর্বোচ্চ ২৫ MB হতে পারবে।");
  const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());const ws=wb.worksheets[0];if(!ws)throw new Error("Excel Sheet পাওয়া যায়নি।");
+ if(ws.rowCount>50001)throw new Error("একটি Sheet-এ সর্বোচ্চ ৫০,০০০টি Data Row গ্রহণযোগ্য।");
  const headers=[];ws.getRow(1).eachCell((c,i)=>headers[i-1]=String(c.text||"").trim());
+ const required=type==="distributor"?[["Distributor Code","Code","DB Code"],["Dealer Name","Distributor Name","DB Name"],["Region"],["Area"],["Zone"],["DB Point","Point"]]:[["Employee ID","Employee Code","ID"],["Role"],["Region"],["Area"]];
+ for(const aliases of required){if(!headers.some(h=>aliases.some(a=>norm(h)===norm(a))))throw new Error("প্রয়োজনীয় Excel Header পাওয়া যায়নি: "+aliases[0]);}
  const out=[];
  for(let n=2;n<=ws.rowCount;n++){const row=ws.getRow(n);if(type==="distributor"){
   const item={distributorCode:cell(row,headers,"Distributor Code","Code","DB Code"),dealerName:cell(row,headers,"Dealer Name","Distributor Name","DB Name"),region:cell(row,headers,"Region"),area:cell(row,headers,"Area"),zone:cell(row,headers,"Zone"),dbPoint:cell(row,headers,"DB Point","Point"),mobile:cell(row,headers,"Mobile","Phone")};
-  if(item.distributorCode)out.push(item);
+  if(Object.values(item).some(v=>String(v||"").trim())){const missing=["distributorCode","dealerName","region","area","zone","dbPoint"].filter(k=>!String(item[k]||"").trim());if(missing.length)throw new Error("Row "+n+": "+({distributorCode:"Distributor Code",dealerName:"Dealer Name",region:"Region",area:"Area",zone:"Zone",dbPoint:"DB Point"}[missing[0]])+" খালি রাখা যাবে না।");if(norm(item.distributorCode)==="new")throw new Error("Row "+n+": NEW সংরক্ষিত Code; Distributor Master-এ ব্যবহার করা যাবে না।");out.push(item)}
  }else{
   const item={employeeId:cell(row,headers,"Employee ID","Employee Code","ID"),employeeName:cell(row,headers,"Employee Name","Name","DB Name"),mobile:cell(row,headers,"Mobile","Phone","Mobile Number"),role:cell(row,headers,"Role").toUpperCase(),region:cell(row,headers,"Region"),area:cell(row,headers,"Area"),dbPoint:cell(row,headers,"DB Point"),dbName:cell(row,headers,"DB Name","Dealer Name"),dbCode:cell(row,headers,"DB Code","Distributor Code"),assignedDistributors:cell(row,headers,"Assigned Distributors","Distributor Codes","DB Codes"),status:cell(row,headers,"Status")||"Active",passHash:""};
   const rawPass=cell(row,headers,"PASS","Password");if(rawPass)item.passHash=await hashText(rawPass);if(item.dbCode)item.assignedDistributors=item.assignedDistributors||item.dbCode;
-  if(item.employeeId)out.push(item);
+  if(item.employeeId){if(!item.region||!item.area)throw new Error("Row "+n+": Employee "+item.employeeId+"-এর Region ও Area বাধ্যতামূলক।");out.push(item)}
  }}
  if(!out.length)throw new Error("কোনো বৈধ Data পাওয়া যায়নি। Header নাম যাচাই করুন।");
- const keys=type==="distributor"?out.map(x=>x.distributorCode):out.map(x=>x.employeeId);
+ const keys=out.map(x=>type==="distributor"?x.distributorCode:x.employeeId);
  if(new Set(keys.map(norm)).size!==keys.length)throw new Error("Excel ফাইলে Duplicate Code/Employee ID আছে।");
- if(type==="distributor"){const map=new Map(distributors.map(x=>[norm(x.distributorCode),x]));out.forEach(x=>map.set(norm(x.distributorCode),x));distributors=[...map.values()];refreshLocationOptions()}
+ if(type==="distributor"){const existingKeys=distributors.map(x=>norm(x.distributorCode));if(new Set(existingKeys).size!==existingKeys.length)throw new Error("বর্তমান Distributor Master-এ Duplicate Code আছে। আগে Master পরিষ্কার করুন।");const map=new Map(distributors.map(x=>[norm(x.distributorCode),x]));out.forEach(x=>map.set(norm(x.distributorCode),x));distributors=[...map.values()];refreshLocationOptions()}
  else{const allowed=["DB","SO","ASM","RSM","ADMIN"];for(const x of out){if(!allowed.includes(x.role))throw new Error("অবৈধ Role: "+x.role+". DB/SO/ASM/RSM/ADMIN ব্যবহার করুন।");if(!x.passHash&&!employees.some(e=>norm(e.employeeId)===norm(x.employeeId)&&e.passHash))throw new Error("Employee "+x.employeeId+"-এর PASS নেই।");if(!["ACTIVE","INACTIVE"].includes(x.status.toUpperCase()))throw new Error("Status শুধু Active অথবা Inactive হবে।")}const map=new Map(employees.map(x=>[norm(x.employeeId),x]));out.forEach(x=>{const old=map.get(norm(x.employeeId));if(old&&!x.passHash)x.passHash=old.passHash;map.set(norm(x.employeeId),x)});const merged=[...map.values()];if(!merged.some(x=>x.role==="ADMIN"&&String(x.status||"Active").toUpperCase()==="ACTIVE"))throw new Error("কমপক্ষে একজন Active ADMIN রাখতে হবে।");employees=merged}
  saveMasters();return out.length;
 }
