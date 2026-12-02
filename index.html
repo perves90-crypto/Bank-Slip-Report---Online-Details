@@ -107,10 +107,15 @@ $("parseBtn").addEventListener("click",()=>{const s=$("pasteBox").value.trim();i
 });
 $("clearPaste").addEventListener("click",()=>{$("pasteBox").value="";$("parseStatus").textContent="Message cleared.";});
 $("paymentForm").addEventListener("submit",e=>{e.preventDefault();const d=Object.fromEntries(["paymentDate","region","area","zone","dealerName","distributorCode","bankAmount","bankName","branchName","paymentMode","submittedBy"].map(k=>[k,$(k).value.trim()]));
- d.bankAmount=Number(d.bankAmount);d.id=crypto.randomUUID?crypto.randomUUID():String(Date.now());d.savedAt=new Date().toISOString();d.slipFileName=$("slipFile").files[0]?.name||"";
- const dup=records.some(x=>x.paymentDate===d.paymentDate&&x.distributorCode===d.distributorCode&&x.bankAmount===d.bankAmount&&x.bankName.toLowerCase()===d.bankName.toLowerCase());
+ d.bankAmount=Number(d.bankAmount);d.id=crypto.randomUUID?crypto.randomUUID():String(Date.now());d.savedAt=new Date().toISOString();
+ const slipFile=$("slipFile").files[0]||null;d.slipFileName=slipFile?.name||"";
+ try{d.slipFileHash=slipFile?await sha256File(slipFile):""}catch(err){$("saveStatus").textContent="স্লিপ ফাইল যাচাই করা যায়নি। আবার চেষ্টা করুন।";$("saveStatus").className="status bad";return}
+ const sameSlip=!!d.slipFileHash&&records.some(x=>x.slipFileHash===d.slipFileHash);
+ if(sameSlip){$("saveStatus").textContent="এই একই Bank Slip ফাইল আগে জমা হয়েছে। Duplicate Slip Block করা হয়েছে।";$("saveStatus").className="status bad";alert("একই Bank Slip ফাইল আগে জমা হয়েছে। এই এন্ট্রি Save করা যাবে না।");return}
+ const dup=records.some(x=>x.paymentDate===d.paymentDate&&x.distributorCode===d.distributorCode&&x.bankAmount===d.bankAmount&&String(x.bankName||"").toLowerCase()===d.bankName.toLowerCase());
  if(dup&&!confirm("একই Date + Distributor Code + Amount + Bank-এর Entry আছে। তারপরও Save করবেন?"))return;
  records.unshift(d);persist();$("saveStatus").textContent="এই Browser-এ Payment Entry সংরক্ষিত হয়েছে। এটি Cloud-এ Upload হয়নি।";$("saveStatus").className="status good";e.target.reset();});
+async function sha256File(file){const buffer=await file.arrayBuffer();const digest=await crypto.subtle.digest("SHA-256",buffer);return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")}
 function filtered(){const from=$("fromDate").value,to=$("toDate").value,code=$("filterCode").value.trim();return records.filter(r=>(!from||r.paymentDate>=from)&&(!to||r.paymentDate<=to)&&(!code||r.distributorCode.includes(code)))}
 function render(){const rows=filtered();$("totalCount").textContent=records.length;$("totalAmount").textContent="৳"+records.reduce((a,r)=>a+(Number(r.bankAmount)||0),0).toLocaleString("en-BD");const today=new Date().toISOString().slice(0,10);$("todayCount").textContent=records.filter(r=>r.paymentDate===today).length;
  $("paymentRows").innerHTML=rows.length?rows.map(r=>"<tr><td>"+esc(r.paymentDate)+"</td><td>"+esc(r.dealerName)+"</td><td>"+esc(r.distributorCode)+"</td><td>"+esc(r.area)+"</td><td>৳"+Number(r.bankAmount).toLocaleString("en-BD")+"</td><td>"+esc(r.bankName)+"</td><td>"+esc(r.paymentMode)+"</td><td>"+esc(r.submittedBy)+"</td></tr>").join(""):'<tr><td colspan="8" class="empty">কোনো Payment Entry পাওয়া যায়নি</td></tr>'}
