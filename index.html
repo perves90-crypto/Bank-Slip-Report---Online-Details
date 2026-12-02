@@ -95,6 +95,7 @@ tbody tr:hover{background:#f0f6ff}
 <nav class="tabs">
  <button class="tab active" data-tab="entry">Payment Entry</button>
  <button class="tab" data-tab="reports">Reports & Export</button>
+ <button class="tab" data-tab="dbmanage">DB Management</button>
  <button class="tab" data-tab="masters">Master Data</button>
  <button class="tab" data-tab="access">Roles & Access</button>
 </nav>
@@ -115,7 +116,7 @@ tbody tr:hover{background:#f0f6ff}
     <div class="field"><label>DB Point *</label><select id="dbPoint" required disabled><option value="">আগে Area নির্বাচন করুন</option></select></div><input id="zone" type="hidden">
     
     <div class="field"><label>DB Name *</label><select id="dealerName" required disabled><option value="">আগে DB Point নির্বাচন করুন</option></select></div>
-    <div class="field"><label>DB Code</label><input id="distributorCode" readonly placeholder="DB Name নির্বাচন করলে Auto আসবে"></div>
+    <div class="field"><label>DB Code</label><input id="distributorCode" readonly placeholder="DB Name নির্বাচন করলে Auto আসবে"><input id="selectedDbId" type="hidden"></div>
     <div class="field"><label>Online Amount (৳) *</label><input id="bankAmount" required type="number" min="1" step="1" placeholder="অনলাইনে জমার পরিমাণ"></div>
     <div class="field"><label>Bank Name *</label><select id="bankName" required><option value="">Bank নির্বাচন করুন</option><option>PBL H&amp;S</option><option>PBL TK FOOD</option><option>DBBL TK FOOD</option><option>IBBL H&amp;S</option><option>IBBL TK FOOD</option></select></div>
     <div class="field"><label>Branch Name</label><input id="branchName" placeholder="Branch Name" required></div>
@@ -181,6 +182,7 @@ tbody tr:hover{background:#f0f6ff}
   <div class="tablewrap"><table><thead><tr><th>Action</th><th>Date/Time</th><th>Employee ID</th><th>Role</th><th>Employee Name</th><th>Reason</th><th>Dealer / Code</th><th>Old Amount</th><th>New Amount</th></tr></thead><tbody id="auditRows"><tr><td colspan="9" class="empty">কোনো Audit নেই</td></tr></tbody></table></div>
  </div>
 </section>
+<section id="dbmanage" class="page hide"><div class="panel"><h2>New DB তৈরি / আবেদন</h2><p class="muted">ASM আবেদন করলে RSM অনুমোদন করবেন। RSM সরাসরি DB তৈরি করতে পারবেন। Code না থাকলেও NEW নামে Payment নেওয়া যাবে।</p><div class="grid"><div class="field"><label>Region *</label><input id="newDbRegion"></div><div class="field"><label>Area *</label><input id="newDbArea"></div><div class="field"><label>DB Point *</label><input id="newDbPoint"></div><div class="field"><label>DB Name *</label><input id="newDbName"></div><div class="field"><label>Mobile</label><input id="newDbMobile"></div><div class="field" id="newDbStatusWrap"><label>RSM Created DB Status</label><select id="newDbStatus"><option>Active</option><option>Inactive</option></select></div></div><div class="actions"><button class="btn green" id="createDbRequest">Create / Submit New DB</button></div><div id="newDbStatusMsg" class="status muted"></div></div><div class="panel" id="pendingDbPanel"><h2>New DB Approval Pending</h2><div class="tablewrap"><table><thead><tr><th>DB Name</th><th>Region</th><th>Area</th><th>DB Point</th><th>Mobile</th><th>Created By</th><th>Action</th></tr></thead><tbody id="pendingDbRows"></tbody></table></div></div><div class="panel"><h2>DB Code Pending / Code Update</h2><p class="muted">প্রকৃত Code যুক্ত করলে আগের NEW Payment একই DB-এর সঙ্গে লিংক হবে।</p><div class="tablewrap"><table><thead><tr><th>DB Name</th><th>Region / Area</th><th>DB Point</th><th>Current Code</th><th>New Code</th><th>Action</th></tr></thead><tbody id="pendingCodeRows"></tbody></table></div></div><div class="panel"><h2>DB Active / Inactive Control</h2><p class="muted">শুধু RSM নিজের Region-এর DB Active/Inactive করতে পারবেন। Inactive DB-তে নতুন Payment বন্ধ থাকবে; পুরোনো রিপোর্ট থাকবে।</p><div class="tablewrap"><table><thead><tr><th>DB Name</th><th>DB Code</th><th>Area</th><th>DB Point</th><th>Status</th><th>Action</th></tr></thead><tbody id="dbStatusRows"></tbody></table></div></div></section>
 <section id="masters" class="page hide">
  <div class="panel">
   <h2>Distributor Master</h2>
@@ -215,7 +217,8 @@ const STORE="db_payment_preview_records_v1";
 const DIST_STORE="db_payment_distributor_master_v1";
 const EMP_STORE="db_payment_employee_master_v1";
 const AUDIT_STORE="db_payment_audit_log_v1";
-let distributors=loadMaster(DIST_STORE),employees=loadMaster(EMP_STORE);
+const DB_APP_STORE="db_payment_new_db_applications_v1";
+let distributors=loadMaster(DIST_STORE).map(x=>({...x,dbId:x.dbId||("db-"+(crypto.randomUUID?crypto.randomUUID():Date.now()+"-"+Math.random().toString(36).slice(2))),status:x.status||"Active"})),employees=loadMaster(EMP_STORE),dbApplications=loadMaster(DB_APP_STORE);
 let currentUser=null;
 function loadMaster(key){try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?v:[]}catch{return []}}
 function saveMasters(){localStorage.setItem(DIST_STORE,JSON.stringify(distributors));localStorage.setItem(EMP_STORE,JSON.stringify(employees));renderMasters()}
