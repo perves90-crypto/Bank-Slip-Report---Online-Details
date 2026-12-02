@@ -43,11 +43,11 @@
   <form id="paymentForm">
    <div class="grid">
     <div class="field"><label>Payment Date *</label><input id="paymentDate" type="date" required></div>
-    <div class="field"><label>Region</label><input id="region" placeholder="Region"></div>
-    <div class="field"><label>Area</label><input id="area" placeholder="Area"></div>
-    <div class="field"><label>Zone</label><input id="zone" placeholder="Zone"></div>
+    <div class="field"><label>Region (Auto)</label><input id="region" placeholder="Area/Zone থেকে Auto হবে" readonly></div>
+    <div class="field"><label>Area</label><input id="area" list="areaOptions" placeholder="Area নির্বাচন/লিখুন"><datalist id="areaOptions"></datalist></div>
+    <div class="field"><label>Zone</label><input id="zone" list="zoneOptions" placeholder="Zone নির্বাচন/লিখুন"><datalist id="zoneOptions"></datalist></div>
     <div class="field"><label>Dealer Name *</label><input id="dealerName" required placeholder="Dealer Name"></div>
-    <div class="field"><label>Distributor Code *</label><input id="distributorCode" required inputmode="numeric" placeholder="Distributor Code"></div>
+    <div class="field"><label>Distributor Code</label><input id="distributorCode" inputmode="numeric" placeholder="Code না থাকলে NEW লিখুন"><span class="muted">নতুন পরিবেশকের জন্য NEW লিখে Area/Zone নির্বাচন করুন।</span></div>
     <div class="field"><label>Bank Amount (৳) *</label><input id="bankAmount" required type="number" min="0.01" step="0.01" placeholder="0.00"></div>
     <div class="field"><label>Bank Name</label><input id="bankName" placeholder="Bank Name"></div>
     <div class="field"><label>Branch Name</label><input id="branchName" placeholder="Branch Name"></div>
@@ -143,7 +143,7 @@ $("parseBtn").addEventListener("click",()=>{const s=$("pasteBox").value.trim();i
 $("clearPaste").addEventListener("click",()=>{$("pasteBox").value="";$("parseStatus").textContent="Message cleared.";});
 $("paymentForm").addEventListener("submit",async e=>{e.preventDefault();const d=Object.fromEntries(["paymentDate","region","area","zone","dealerName","distributorCode","bankAmount","bankName","branchName","paymentMode","submittedBy"].map(k=>[k,$(k).value.trim()]));
  d.bankAmount=Number(d.bankAmount);d.id=crypto.randomUUID?crypto.randomUUID():String(Date.now());d.savedAt=new Date().toISOString();
- const master=distributors.find(x=>norm(x.distributorCode)===norm(d.distributorCode));if(!master){alert("Distributor Master-এ এই Code পাওয়া যায়নি। আগে সঠিক Distributor Master Import করুন।");return}const verified={...d,region:master.region||"",area:master.area||"",zone:master.zone||"",dealerName:master.dealerName||d.dealerName};if(!inScope(verified)){alert("এই Distributor Code আপনার নির্ধারিত Login Scope-এর বাইরে।");return}Object.assign(d,verified);
+ const isNew=norm(d.distributorCode)==="NEW";let verified;if(isNew){const matches=distributors.filter(x=>(!d.area||norm(x.area)===norm(d.area))&&(!d.zone||norm(x.zone)===norm(d.zone))&&((d.area&&norm(x.area)===norm(d.area))||(d.zone&&norm(x.zone)===norm(d.zone))));const regions=[...new Set(matches.map(x=>x.region).filter(Boolean))];if(!d.dealerName||(!d.area&&!d.zone)||regions.length!==1){alert("NEW পরিবেশকের জন্য নাম এবং Master-এ থাকা Area অথবা Zone নির্বাচন করুন। Area/Zone অনুযায়ী একটিমাত্র Region নির্ধারিত হতে হবে।");return}verified={...d,distributorCode:"NEW",region:regions[0]};}else{const master=distributors.find(x=>norm(x.distributorCode)===norm(d.distributorCode));if(!master){alert("Distributor Master-এ Code পাওয়া যায়নি। নতুন হলে Code ঘরে NEW লিখুন।");return}verified={...d,region:master.region||"",area:master.area||"",zone:master.zone||"",dealerName:master.dealerName||d.dealerName};}if(!inScope(verified)){alert("এই Distributor আপনার Login Scope-এর বাইরে।");return}Object.assign(d,verified);
  const slipFile=$("slipFile").files[0]||null;d.slipFileName=slipFile?.name||"";
  if(slipFile&&!["image/jpeg","image/png"].includes(slipFile.type)){alert("শুধু JPG অথবা PNG Bank Slip গ্রহণযোগ্য। PDF/অন্য ফাইল গ্রহণ করা হবে না।");return}
  if(slipFile&&slipFile.size>8*1024*1024){alert("Bank Slip ছবির সর্বোচ্চ সাইজ 8 MB।");return}
@@ -155,7 +155,7 @@ $("paymentForm").addEventListener("submit",async e=>{e.preventDefault();const d=
  if(slipFile){try{await saveSlip(d.id,slipFile)}catch(err){$("saveStatus").textContent="স্লিপ লোকালি সংরক্ষণ করা যায়নি। Browser Storage পরীক্ষা করুন।";$("saveStatus").className="status bad";return}}
  records.unshift(d);persist();$("saveStatus").textContent="এই Browser-এ Payment Entry সংরক্ষিত হয়েছে। এটি Cloud-এ Upload হয়নি।";$("saveStatus").className="status good";e.target.reset();});
 async function sha256File(file){const buffer=await file.arrayBuffer();const digest=await crypto.subtle.digest("SHA-256",buffer);return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")}
-function inScope(r){if(!currentUser)return false;const role=currentUser.role;if(role==="ADMIN")return true;const master=distributors.find(x=>norm(x.distributorCode)===norm(r.distributorCode));if(!master)return false;if(role==="RSM")return norm(master.region)===norm(currentUser.region);if(role==="ASM")return norm(master.area)===norm(currentUser.area)&&norm(master.region)===norm(currentUser.region);if(role==="SO"||role==="DB")return norm(r.distributorCode)===norm(currentUser.dbCode)||String(currentUser.assignedDistributors||"").split(/[,;\s]+/).some(x=>norm(x)===norm(r.distributorCode));return false}
+function inScope(r){if(!currentUser)return false;const role=currentUser.role;if(role==="ADMIN")return true;if(norm(r.distributorCode)==="NEW"){if(role==="RSM")return norm(r.region)===norm(currentUser.region);if(role==="ASM"||role==="SO")return norm(r.region)===norm(currentUser.region)&&norm(r.area)===norm(currentUser.area);return false}const master=distributors.find(x=>norm(x.distributorCode)===norm(r.distributorCode));if(!master)return false;if(role==="RSM")return norm(master.region)===norm(currentUser.region);if(role==="ASM")return norm(master.area)===norm(currentUser.area)&&norm(master.region)===norm(currentUser.region);if(role==="SO"||role==="DB")return norm(r.distributorCode)===norm(currentUser.dbCode)||String(currentUser.assignedDistributors||"").split(/[,;\s]+/).some(x=>norm(x)===norm(r.distributorCode));return false}
 function filtered(){const from=$("fromDate").value,to=$("toDate").value,code=$("filterCode").value.trim();return records.filter(r=>inScope(r)&&(!from||r.paymentDate>=from)&&(!to||r.paymentDate<=to)&&(!code||r.distributorCode.includes(code)))}
 function render(){const rows=filtered();const scoped=records.filter(inScope);$("totalCount").textContent=scoped.length;$("totalAmount").textContent="৳"+scoped.reduce((a,r)=>a+(Number(r.bankAmount)||0),0).toLocaleString("en-BD");const today=new Date().toISOString().slice(0,10);$("todayCount").textContent=records.filter(r=>r.paymentDate===today&&inScope(r)).length;
  $("paymentRows").innerHTML=rows.length?rows.map(r=>"<tr><td>"+esc(r.paymentDate)+"</td><td>"+esc(r.dealerName)+"</td><td>"+esc(r.distributorCode)+"</td><td>"+esc(r.area)+"</td><td>৳"+Number(r.bankAmount).toLocaleString("en-BD")+"</td><td>"+esc(r.bankName)+"</td><td>"+esc(r.paymentMode)+"</td><td>"+esc(r.submittedBy)+"</td></tr>").join(""):'<tr><td colspan="8" class="empty">কোনো Payment Entry পাওয়া যায়নি</td></tr>'}
@@ -215,7 +215,7 @@ async function exportExcel(includeSlip){
 }
 $("exportWithSlipBtn").addEventListener("click",()=>exportExcel(true).catch(e=>{console.error(e);alert("Excel তৈরি করা যায়নি: "+e.message)}));
 $("exportWithoutSlipBtn").addEventListener("click",()=>exportExcel(false).catch(e=>{console.error(e);alert("Excel তৈরি করা যায়নি: "+e.message)}));
-renderMasters();
+renderMasters();refreshLocationOptions();
 
 // Master Data: Excel import/export and local lookup
 async function importMaster(file,type){
@@ -234,7 +234,7 @@ async function importMaster(file,type){
  if(!out.length)throw new Error("কোনো বৈধ Data পাওয়া যায়নি। Header নাম যাচাই করুন।");
  const keys=type==="distributor"?out.map(x=>x.distributorCode):out.map(x=>x.employeeId);
  if(new Set(keys.map(norm)).size!==keys.length)throw new Error("Excel ফাইলে Duplicate Code/Employee ID আছে।");
- if(type==="distributor"){const map=new Map(distributors.map(x=>[norm(x.distributorCode),x]));out.forEach(x=>map.set(norm(x.distributorCode),x));distributors=[...map.values()]}
+ if(type==="distributor"){const map=new Map(distributors.map(x=>[norm(x.distributorCode),x]));out.forEach(x=>map.set(norm(x.distributorCode),x));distributors=[...map.values()];refreshLocationOptions()}
  else{const allowed=["DB","SO","ASM","RSM","ADMIN"];for(const x of out){if(!allowed.includes(x.role))throw new Error("অবৈধ Role: "+x.role+". DB/SO/ASM/RSM/ADMIN ব্যবহার করুন।");if(!x.passHash&&!employees.some(e=>norm(e.employeeId)===norm(x.employeeId)&&e.passHash))throw new Error("Employee "+x.employeeId+"-এর PASS নেই।");if(!["ACTIVE","INACTIVE"].includes(x.status.toUpperCase()))throw new Error("Status শুধু Active অথবা Inactive হবে।")}const map=new Map(employees.map(x=>[norm(x.employeeId),x]));out.forEach(x=>{const old=map.get(norm(x.employeeId));if(old&&!x.passHash)x.passHash=old.passHash;map.set(norm(x.employeeId),x)});employees=[...map.values()]}
  saveMasters();return out.length;
 }
@@ -252,6 +252,9 @@ $("uploadDistributor").addEventListener("click",async()=>{try{const n=await impo
 $("uploadEmployee").addEventListener("click",async()=>{try{const n=await importMaster($("employeeExcel").files[0],"employee");$("employeeStatus").textContent=n+"টি Employee row import/update হয়েছে।";$("employeeStatus").className="status good"}catch(e){$("employeeStatus").textContent=e.message;$("employeeStatus").className="status bad"}});
 $("downloadDistributor").addEventListener("click",()=>exportMaster("distributor"));
 $("downloadEmployee").addEventListener("click",()=>exportMaster("employee"));
+function refreshLocationOptions(){const areas=[...new Set(distributors.map(x=>x.area).filter(Boolean))].sort();const zones=[...new Set(distributors.map(x=>x.zone).filter(Boolean))].sort();$("areaOptions").innerHTML=areas.map(x=>"<option value=\""+esc(x)+"\">").join("");$("zoneOptions").innerHTML=zones.map(x=>"<option value=\""+esc(x)+"\">").join("");}
+function autoNewRegion(){const a=$("area").value.trim(),z=$("zone").value.trim();if(!a&&!z){$("region").value="";return}const matches=distributors.filter(x=>(!a||norm(x.area)===norm(a))&&(!z||norm(x.zone)===norm(z))&&((a&&norm(x.area)===norm(a))||(z&&norm(x.zone)===norm(z))));const rs=[...new Set(matches.map(x=>x.region).filter(Boolean))];$("region").value=rs.length===1?rs[0]:"";}
+$("area").addEventListener("change",autoNewRegion);$("zone").addEventListener("change",autoNewRegion);
 $("distributorCode").addEventListener("change",()=>{const x=distributors.find(d=>norm(d.distributorCode)===norm($("distributorCode").value));if(x){$("dealerName").value=x.dealerName||"";$("region").value=x.region||"";$("area").value=x.area||"";$("zone").value=x.zone||"";$("parseStatus").textContent="Distributor Master থেকে তথ্য Auto Fill হয়েছে।";$("parseStatus").className="status good"}else if($("distributorCode").value.trim()){$("parseStatus").textContent="এই Distributor Code Master-এ পাওয়া যায়নি।";$("parseStatus").className="status bad"}});
 
 async function hashText(value){const bytes=new TextEncoder().encode(String(value));const digest=await crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")}
