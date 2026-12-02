@@ -153,7 +153,8 @@ tbody tr:hover{background:#f0f6ff}
      <div class="stat"><small>Bank Slip Images</small><strong id="storageSlipCount">0</strong></div>
     </div>
     <p class="muted" id="storageUsageText">Storage usage checking…</p>
-    <div class="actions"><button class="btn secondary" id="refreshStorageBtn">Refresh Storage Status</button><button class="btn green" id="persistStorageBtn">Protect Local Storage</button></div>
+    <div class="actions"><button class="btn secondary" id="refreshStorageBtn">Refresh Storage Status</button><button class="btn green" id="persistStorageBtn">Protect Local Storage</button><button class="btn" id="integrityCheckBtn">Run Data Integrity Check (Admin)</button></div>
+    <div class="status muted" id="integrityCheckStatus">Admin Login করে Local Data ও Bank Slip-এর সামঞ্জস্য পরীক্ষা করুন।</div>
     <div class="status muted" id="storageProtectStatus">Browser support অনুযায়ী Storage Persistence চালু করার অনুরোধ করা যাবে। এটি Backup-এর বিকল্প নয়।</div>
    </div>
   </div>
@@ -277,6 +278,28 @@ async function refreshStorageHealth(){
  $("storageUsageText").textContent=usageText;
  if(navigator.storage?.persisted){try{const yes=await navigator.storage.persisted();$("storageProtectStatus").textContent=yes?"Persistent Storage is active (Browser support অনুযায়ী)।":"Persistent Storage এখনো সক্রিয় নয়। Protect Local Storage চাপুন।"}catch(e){}}
 }
+async function runDataIntegrityCheck(){
+ const status=$("integrityCheckStatus");
+ if(String(currentUser?.role||"").toUpperCase()!=="ADMIN"){status.textContent="এই পরীক্ষা শুধু ADMIN করতে পারবেন।";status.className="status bad";return}
+ status.textContent="Data Integrity Check চলছে…";status.className="status muted";
+ try{
+  const ids=new Set(),duplicateIds=[],invalidAmounts=[],missingSlips=[],recordIds=new Set();
+  for(const r of records){
+   if(!r||!r.id)continue;
+   const id=String(r.id);if(ids.has(id))duplicateIds.push(id);ids.add(id);recordIds.add(id);
+   const amount=Number(r.bankAmount);if(!Number.isSafeInteger(amount)||amount<=0)invalidAmounts.push(id);
+   if(r.slipFileName){const blob=await getSlip(id);if(!blob)missingSlips.push(id);else if(!["image/jpeg","image/png"].includes(blob.type))missingSlips.push(id+" (Invalid Image Type)")}
+  }
+  const db=await slipDB();
+  const slipKeys=await new Promise((resolve,reject)=>{const q=db.transaction("slips").objectStore("slips").getAllKeys();q.onsuccess=()=>resolve(q.result||[]);q.onerror=()=>reject(q.error)});
+  const orphanSlips=slipKeys.map(String).filter(id=>!recordIds.has(id));
+  const issues=duplicateIds.length+invalidAmounts.length+missingSlips.length+orphanSlips.length;
+  const detail="পরীক্ষিত Payment: "+records.length+" | Slip: "+slipKeys.length+" | Duplicate ID: "+duplicateIds.length+" | Invalid Amount: "+invalidAmounts.length+" | Missing/Invalid Slip: "+missingSlips.length+" | Orphan Slip: "+orphanSlips.length;
+  status.textContent=issues? "সতর্কতা: "+issues+"টি সমস্যা পাওয়া গেছে। "+detail+(missingSlips.length?" | Missing Slip ID: "+missingSlips.slice(0,5).join(", "):"")+(orphanSlips.length?" | Orphan Slip ID: "+orphanSlips.slice(0,5).join(", "):""):"সফল: কোনো Data Integrity সমস্যা পাওয়া যায়নি। "+detail;
+  status.className=issues?"status bad":"status good";
+ }catch(e){status.textContent="পরীক্ষা সম্পন্ন হয়নি: "+e.message;status.className="status bad"}
+}
+$("integrityCheckBtn").addEventListener("click",runDataIntegrityCheck);
 function renderAudit(){
  const panel=$("auditAdminPanel");if(!panel)return;const isAdmin=String(currentUser?.role||"").toUpperCase()==="ADMIN";panel.classList.toggle("hide",!isAdmin);if(!isAdmin)return;
  const deleted=records.filter(r=>r.deleted);$("deletedCount").textContent=deleted.length+" Deleted Records";$("deletedRows").innerHTML=deleted.length?deleted.map(r=>"<tr><td>"+esc(r.paymentDate)+"</td><td>"+esc(r.dealerName)+"</td><td>"+esc(r.distributorCode)+"</td><td>৳"+money(r.bankAmount)+"</td><td>"+esc((r.deletedAt||"").replace("T"," ").slice(0,19))+"</td><td>"+esc(r.deleteReason||"")+"</td><td><button type=\"button\" class=\"btn green restore-payment\" data-id=\""+esc(r.id)+"\">Restore</button> <button type=\"button\" class=\"btn danger permanent-delete-payment\" data-id=\""+esc(r.id)+"\">Permanent Delete</button></td></tr>").join(""):'<tr><td colspan="7" class="empty">কোনো Deleted Payment নেই</td></tr>';
