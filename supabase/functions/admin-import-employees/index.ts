@@ -47,10 +47,10 @@ Deno.serve(async (req) => {
       row.employee_name = String(row.employee_name || "").trim();
       row.email = String(row.email || "").trim().toLowerCase();
       row.role = String(row.role || "").trim().toUpperCase();
-      row.status = String(row.status || "ACTIVE").trim().toUpperCase();
+      row.status = String(row.status || "").trim().toUpperCase();
       if (!row.employee_id || !row.employee_name || !row.role) throw new Error("Employee ID, Name and Role are required for every row.");
       if (!["RSM", "ASM", "SO", "DB"].includes(row.role)) throw new Error(`Invalid role for ${row.employee_id}. Allowed: RSM, ASM, SO, DB.`);
-      if (!["ACTIVE", "INACTIVE"].includes(row.status)) throw new Error(`Invalid Status for ${row.employee_id}. Use Active or Inactive.`);
+      if (row.status && !["ACTIVE", "INACTIVE"].includes(row.status)) throw new Error(`Invalid Status for ${row.employee_id}. Use Active or Inactive.`);
       if (seen.has(row.employee_id.toLowerCase())) throw new Error(`Duplicate Employee ID in file: ${row.employee_id}`);
       seen.add(row.employee_id.toLowerCase());
       for (const key of ["region", "area", "db_point", "db_name", "db_code", "mobile_number"]) row[key] = row[key] == null ? null : String(row[key]).trim() || null;
@@ -69,7 +69,7 @@ Deno.serve(async (req) => {
 
     for (const row of rows) {
       const old: any = byEmployee.get(row.employee_id.toLowerCase());
-      const active = row.status === "ACTIVE";
+      const active = row.status ? row.status === "ACTIVE" : (mode === "full" ? true : (old?.is_active ?? true));
       if (!active && !old) { results.unchanged++; continue; }
 
       let userId = old?.user_id;
@@ -101,12 +101,12 @@ Deno.serve(async (req) => {
         employee_id: row.employee_id,
         employee_name: row.employee_name,
         role: row.role,
-        region: row.region,
-        area: row.area,
-        db_point: row.db_point,
-        db_name: row.db_name,
-        db_code: row.db_code,
-        mobile_number: row.mobile_number,
+        region: row.region ?? old?.region ?? null,
+        area: row.area ?? old?.area ?? null,
+        db_point: row.db_point ?? old?.db_point ?? null,
+        db_name: row.db_name ?? old?.db_name ?? null,
+        db_code: row.db_code ?? old?.db_code ?? null,
+        mobile_number: row.mobile_number ?? old?.mobile_number ?? null,
         is_active: active,
         updated_at: new Date().toISOString(),
       };
