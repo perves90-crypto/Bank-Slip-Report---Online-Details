@@ -75,12 +75,19 @@ Deno.serve(async (req) => {
       let userId = old?.user_id;
       if (!old && active) {
         if (!row.email) throw new Error(`Email is required to invite new employee ${row.employee_id}.`);
-        const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(row.email, {
-          data: { employee_id: row.employee_id, employee_name: row.employee_name },
-        });
-        if (inviteError) throw new Error(`Auth invite failed for ${row.employee_id}: ${inviteError.message}`);
-        userId = invited.user?.id;
-        if (!userId) throw new Error(`Auth user was not returned for ${row.employee_id}.`);
+        const { data: authUsers, error: usersError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+        if (usersError) throw usersError;
+        const existingAuthUser = authUsers.users.find((u) => u.email?.toLowerCase() === row.email);
+        if (existingAuthUser) {
+          userId = existingAuthUser.id;
+        } else {
+          const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(row.email, {
+            data: { employee_id: row.employee_id, employee_name: row.employee_name },
+          });
+          if (inviteError) throw new Error(`Auth invite failed for ${row.employee_id}: ${inviteError.message}`);
+          userId = invited.user?.id;
+          if (!userId) throw new Error(`Auth user was not returned for ${row.employee_id}.`);
+        }
       } else if (old && row.email) {
         const { data: authUser, error: getUserError } = await admin.auth.admin.getUserById(userId);
         if (getUserError) throw getUserError;
