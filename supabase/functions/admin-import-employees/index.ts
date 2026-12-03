@@ -63,7 +63,7 @@ Deno.serve(async (req) => {
 
     const results = { created: 0, updated: 0, inactivated: 0, unchanged: 0, errors: [] as string[] };
     const { data: existingProfiles, error: listError } = await admin.from("profiles")
-      .select("user_id,employee_id,employee_name,role,region,area,db_point,db_code,mobile_number,is_active");
+      .select("user_id,employee_id,employee_name,role,region,area,db_point,db_name,db_code,mobile_number,is_active");
     if (listError) throw listError;
     const byEmployee = new Map((existingProfiles || []).map((p: any) => [String(p.employee_id).toLowerCase(), p]));
 
