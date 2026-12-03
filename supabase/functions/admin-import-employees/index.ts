@@ -1,0 +1,127 @@
+// Supabase Edge Function: secure bulk employee provisioning/import.
+// Deploy with: supabase functions deploy admin-import-employees
+// Required secret: SUPABASE_SERVICE_ROLE_KEY (set by Supabase environment).
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const reply = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
+
+  try {
+    const url = Deno.env.get("SUPABASE_URL")!;
+    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+    if (!url || !serviceKey) throw new Error("Supabase function secrets are not configured.");
+
+    const authHeader = req.headers.get("Authorization") || "";
+    const jwt = authHeader.replace(/^Bearer\s+/i, "");
+    if (!jwt) return reply({ error: "Authentication required." }, 401);
+
+    const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: authData, error: authError } = await admin.auth.getUser(jwt);
+    if (authError || !authData.user) return reply({ error: "Invalid or expired session." }, 401);
+
+    const { data: caller, error: callerError } = await admin.from("profiles")
+      .select("role,is_active").eq("user_id", authData.user.id).maybeSingle();
+    if (callerError || caller?.role !== "ADMIN" || caller?.is_active !== true) {
+      return reply({ error: "Only an active ADMIN can import employees." }, 403);
+    }
+
+    const payload = await req.json();
+    const mode = payload.mode;
+    const rows = payload.rows;
+    if (!["changes", "full"].includes(mode) || !Array.isArray(rows) || rows.length < 1 || rows.length > 2000) {
+      return reply({ error: "Invalid import mode or row count. Upload between 1 and 2000 rows." }, 400);
+    }
+
+    const seen = new Set<string>();
+    for (const row of rows) {
+      row.employee_id = String(row.employee_id || "").trim();
+      row.employee_name = String(row.employee_name || "").trim();
+      row.email = String(row.email || "").trim().toLowerCase();
+      row.role = String(row.role || "").trim().toUpperCase();
+      row.status = String(row.status || "ACTIVE").trim().toUpperCase();
+      if (!row.employee_id || !row.employee_name || !row.role) throw new Error("Employee ID, Name and Role are required for every row.");
+      if (!["RSM", "ASM", "SO", "DB"].includes(row.role)) throw new Error(`Invalid role for ${row.employee_id}. Allowed: RSM, ASM, SO, DB.`);
+      if (!["ACTIVE", "INACTIVE"].includes(row.status)) throw new Error(`Invalid Status for ${row.employee_id}. Use Active or Inactive.`);
+      if (seen.has(row.employee_id.toLowerCase())) throw new Error(`Duplicate Employee ID in file: ${row.employee_id}`);
+      seen.add(row.employee_id.toLowerCase());
+      for (const key of ["region", "area", "db_point", "db_code", "mobile_number"]) row[key] = row[key] == null ? null : String(row[key]).trim() || null;
+      if (row.status === "ACTIVE" && !row.email) {
+        const { data: existing } = await admin.from("profiles").select("user_id").eq("employee_id", row.employee_id).maybeSingle();
+        if (!existing) throw new Error(`Email is required for a new active employee: ${row.employee_id}`);
+      }
+      if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) throw new Error(`Invalid email for ${row.employee_id}`);
+    }
+
+    const results = { created: 0, updated: 0, inactivated: 0, unchanged: 0, errors: [] as string[] };
+    const { data: existingProfiles, error: listError } = await admin.from("profiles")
+      .select("user_id,employee_id,employee_name,role,region,area,db_point,db_code,mobile_number,is_active");
+    if (listError) throw listError;
+    const byEmployee = new Map((existingProfiles || []).map((p: any) => [String(p.employee_id).toLowerCase(), p]));
+
+    for (const row of rows) {
+      const old: any = byEmployee.get(row.employee_id.toLowerCase());
+      const active = row.status === "ACTIVE";
+      if (!active && !old) { results.unchanged++; continue; }
+
+      let userId = old?.user_id;
+      if (!old && active) {
+        if (!row.email) throw new Error(`Email is required to invite new employee ${row.employee_id}.`);
+        const { data: invited, error: inviteError } = await admin.auth.admin.inviteUserByEmail(row.email, {
+          data: { employee_id: row.employee_id, employee_name: row.employee_name },
+        });
+        if (inviteError) throw new Error(`Auth invite failed for ${row.employee_id}: ${inviteError.message}`);
+        userId = invited.user?.id;
+        if (!userId) throw new Error(`Auth user was not returned for ${row.employee_id}.`);
+      } else if (old && row.email) {
+        const { data: authUser, error: getUserError } = await admin.auth.admin.getUserById(userId);
+        if (getUserError) throw getUserError;
+        if (authUser.user?.email?.toLowerCase() !== row.email) {
+          throw new Error(`Email mismatch for existing Employee ID ${row.employee_id}. Update Auth email separately before importing.`);
+        }
+      }
+
+      const profile = {
+        user_id: userId,
+        employee_id: row.employee_id,
+        employee_name: row.employee_name,
+        role: row.role,
+        region: row.region,
+        area: row.area,
+        db_point: row.db_point,
+        db_code: row.db_code,
+        mobile_number: row.mobile_number,
+        is_active: active,
+        updated_at: new Date().toISOString(),
+      };
+      const { error: saveError } = await admin.from("profiles").upsert(profile, { onConflict: "user_id" });
+      if (saveError) throw new Error(`Profile save failed for ${row.employee_id}: ${saveError.message}`);
+      if (!old && active) results.created++;
+      else if (old && old.is_active !== active) {
+        if (!active) results.inactivated++; else results.updated++;
+      } else if (old) results.updated++;
+    }
+
+    if (mode === "full") {
+      const present = new Set(rows.map((r: any) => String(r.employee_id).toLowerCase()));
+      for (const p of existingProfiles || []) {
+        if (p.role !== "ADMIN" && p.is_active && !present.has(String(p.employee_id).toLowerCase())) {
+          const { error } = await admin.from("profiles").update({ is_active: false, updated_at: new Date().toISOString() }).eq("user_id", p.user_id);
+          if (error) throw new Error(`Could not deactivate missing employee ${p.employee_id}: ${error.message}`);
+          results.inactivated++;
+        }
+      }
+    }
+    return reply({ success: true, mode, results, message: "Employee import completed. Existing payment and audit history was not deleted." });
+  } catch (error) {
+    return reply({ error: error instanceof Error ? error.message : String(error) }, 400);
+  }
+});
