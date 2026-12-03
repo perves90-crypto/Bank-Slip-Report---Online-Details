@@ -12,6 +12,7 @@ create table if not exists public.profiles (
   region text,
   area text,
   db_point text,
+  db_name text,
   db_code text,
   mobile_number text,
   is_active boolean not null default true,
@@ -282,3 +283,6 @@ with check (
 drop policy if exists "bank slips delete scoped" on storage.objects;
 create policy "bank slips delete scoped" on storage.objects for delete to authenticated
 using (bucket_id='bank-slips' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Safe upgrade for existing projects.
+alter table public.profiles add column if not exists db_name text;
