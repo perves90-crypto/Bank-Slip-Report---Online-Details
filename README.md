@@ -10,10 +10,12 @@ A responsive web application for national distributor bank-payment entry, bank-s
 - Role scopes: ADMIN = national; RSM = own Region; ASM = own Area; SO = assigned DB Points; DB = own distributor.
 
 ## Current implementation status
-- The browser prototype and its local-only data storage are still present in `index.html`.
+- Supabase project URL and publishable key are configured in `supabase-config.js`.
+- The Supabase JS client is loaded by `index.html`.
+- The browser prototype's payment, master and slip data operations still use local browser storage; they are not yet synchronized to Supabase.
 - Initial Supabase PostgreSQL schema, role policies and private bank-slip bucket setup are in `supabase/schema.sql`.
 - Setup instructions and migration status are in `supabase/SETUP.md`.
-- The frontend has **not yet been connected** to a live Supabase project. The SQL schema is a starting migration and requires execution plus role-by-role security testing before production use.
+- The Supabase client is initialized, but employee authentication and live payment/master/slip CRUD are **not yet integrated**. The SQL schema is a starting migration and requires execution plus role-by-role security testing before production use.
 
 ## Setup
 1. Create a Supabase project owned by the company.
