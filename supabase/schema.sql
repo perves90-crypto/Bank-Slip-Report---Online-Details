@@ -101,11 +101,23 @@ create table if not exists public.payment_audit_logs (
 
 create or replace function public.current_user_role()
 returns text language sql stable security definer set search_path = public
-as $$
+as $
   select role from public.profiles
   where user_id = auth.uid() and is_active = true
   limit 1;
-$$;
+$;
+
+create or replace function public.current_user_region()
+returns text language sql stable security definer set search_path = public
+as $
+  select region from public.profiles where user_id = auth.uid() and is_active = true limit 1;
+$;
+
+create or replace function public.current_user_area()
+returns text language sql stable security definer set search_path = public
+as $
+  select area from public.profiles where user_id = auth.uid() and is_active = true limit 1;
+$;
 
 create or replace function public.can_access_distributor(target_distributor uuid)
 returns boolean language sql stable security definer set search_path = public
@@ -155,7 +167,7 @@ using (
   user_id = auth.uid()
   or public.current_user_role() = 'ADMIN'
   or (role in ('ASM','SO','DB') and public.can_access_region(region, area))
-  or (public.current_user_role() = 'RSM' and lower(coalesce(region,'')) = lower(coalesce((select p.region from public.profiles p where p.user_id=auth.uid()),'')))
+  or (public.current_user_role() = 'RSM' and lower(coalesce(region,'')) = lower(coalesce(public.current_user_region(),'')))
 );
 
 drop policy if exists "admin manages profiles" on public.profiles;
@@ -197,7 +209,7 @@ with check (public.current_user_role() in ('ASM','RSM') and requested_by=auth.ui
 
 drop policy if exists "RSM ADMIN review DB applications" on public.db_applications;
 create policy "RSM ADMIN review DB applications" on public.db_applications for update to authenticated
-using (public.current_user_role()='ADMIN' or (public.current_user_role()='RSM' and lower(coalesce(region,''))=lower(coalesce((select p.region from public.profiles p where p.user_id=auth.uid()),''))))
+using (public.current_user_role()='ADMIN' or (public.current_user_role()='RSM' and lower(coalesce(region,''))=lower(coalesce(public.current_user_region(),''))))
 with check (public.current_user_role()='ADMIN' or (public.current_user_role()='RSM' and lower(coalesce(region,''))=lower(coalesce((select p.region from public.profiles p where p.user_id=auth.uid()),''))));
 
 drop policy if exists "payments scoped read" on public.payment_records;
