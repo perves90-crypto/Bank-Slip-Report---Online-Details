@@ -679,3 +679,13 @@ render();
 <div id="reportSlipLightbox" class="slip-lightbox hide" role="dialog" aria-modal="true" aria-label="Payment Report Bank Slip"><button type="button" id="closeReportSlip">Close ✕</button><img id="reportSlipImage" alt="Payment Bank Slip"></div>
 </body>
 </html>
+<style>
+/* Supabase admin console mobile scrolling fix */
+#loginGate{align-items:flex-start;justify-content:center;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding:14px}
+#loginGate .loginbox{flex:0 0 auto;margin:auto 0;max-height:none;overflow:visible;width:min(440px,100%)}
+#authBox .panel{min-width:0}
+#authBox .tablewrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+#authBox form .field{min-width:0}
+#authBox input,#authBox select{width:100%;max-width:100%}
+@media(max-width:480px){#loginGate{padding:10px}#loginGate .loginbox{padding:15px}}
+</style>
