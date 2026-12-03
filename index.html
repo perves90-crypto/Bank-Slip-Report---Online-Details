@@ -244,6 +244,11 @@ tbody tr:hover{background:#f0f6ff}
 </section>
 <footer class="muted" style="text-align:center;padding:14px">DB Payment Management • Development Preview</footer>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./supabase-config.js"></script>
+<div id="centralDbNotice" style="margin:10px 14px;padding:9px 12px;border:1px solid #f0c36d;background:#fff8e6;color:#805400;border-radius:8px;font-size:12px">
+  Central database project configured. Payment and master data are still stored locally until the authenticated Supabase integration is completed; do not use this preview for live submissions yet.
+</div>
 <script>
 const $=id=>document.getElementById(id);
 const STORE="db_payment_preview_records_v1";
