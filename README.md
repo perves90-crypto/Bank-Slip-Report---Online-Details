@@ -1,22 +1,24 @@
 # Distributor Bank Payment Management System
 
-A web application foundation for distributor bank payment entry, master data, role-scoped reporting and Excel exports.
+A responsive web application for national distributor bank-payment entry, bank-slip storage, role-scoped reporting and Excel exports.
 
-## Current status
-- Initial UI prototype only.
-- WhatsApp-style payment message parser runs in the browser.
-- Payment records are stored in this browser's local storage for preview only.
-- No Firebase project/configuration is connected yet.
-- This prototype is NOT production-ready and does not provide real authentication, cloud storage, or server-enforced access control.
+## Selected production architecture
+- Central online PostgreSQL database through Supabase.
+- Supabase Auth for individual employee accounts.
+- PostgreSQL Row Level Security (RLS) enforcing ADMIN / RSM / ASM / SO / DB visibility.
+- Private Supabase Storage bucket for JPG/PNG bank slips.
+- Role scopes: ADMIN = national; RSM = own Region; ASM = own Area; SO = assigned DB Points; DB = own distributor.
 
-## Run
-Open `index.html` in a modern browser, or enable GitHub Pages after reviewing the repository.
+## Current implementation status
+- The browser prototype and its local-only data storage are still present in `index.html`.
+- Initial Supabase PostgreSQL schema, role policies and private bank-slip bucket setup are in `supabase/schema.sql`.
+- Setup instructions and migration status are in `supabase/SETUP.md`.
+- The frontend has **not yet been connected** to a live Supabase project. The SQL schema is a starting migration and requires execution plus role-by-role security testing before production use.
 
-## Planned production architecture
-- Firebase Authentication
-- Cloud Firestore
-- Firebase Storage for bank slips
-- Firestore Security Rules enforcing DB / SO / ASM / RSM / Admin scopes
-- Multi-sheet XLSX export
+## Setup
+1. Create a Supabase project owned by the company.
+2. Run `supabase/schema.sql` in Supabase SQL Editor.
+3. Follow `supabase/SETUP.md` to create Auth users and profile assignments.
+4. Complete the frontend integration and permission tests before entering real payment data.
 
-Never commit Firebase service-account keys, private keys, passwords, or other secrets.
+Never commit Supabase service-role keys, database passwords, private keys, or other secrets. Only a publishable/anon key may be used in browser configuration, protected by correctly configured RLS.
