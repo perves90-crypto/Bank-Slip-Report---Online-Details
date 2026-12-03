@@ -39,3 +39,27 @@ The SQL schema and RLS baseline are committed. The existing `index.html` is stil
 
 ## Existing local data
 The current prototype stores records, master data, audit logs and slip images in each browser separately. Those records do not automatically appear in Supabase. A reviewed import/backup process is required before cutover.
+
+
+## Bulk Employee Excel Import (two modes)
+
+The Admin Console includes Employee Excel Import with two modes:
+
+- Changes only: only rows in the uploaded file are created, updated, or deactivated. Employees not listed are untouched.
+- Full Employee Master: rows are matched by Employee ID; new employees are invited, existing profiles are updated, and active non-ADMIN profiles missing from the file are set inactive. Existing payments and audit history remain unchanged.
+
+### Excel columns
+
+Required: Employee ID (or ID), Name, Role. For a new active employee, Email is also required because Supabase sends an account invitation to that address.
+
+Optional: Region, Area, DB Point, DB Name, DB Code, Mobile, Status. Status accepts Active or Inactive; if omitted it defaults to Active. Allowed imported roles are RSM, ASM, SO, DB. ADMIN accounts are not created or deactivated by employee imports. PASS / Password columns are deliberately ignored; never place passwords in the file.
+
+### Deploy the secure importer
+
+1. Install and sign in to Supabase CLI on a trusted computer.
+2. Link the project: `supabase link --project-ref bgdynpjfozkcdxdllela`.
+3. Deploy: `supabase functions deploy admin-import-employees`.
+4. Keep SUPABASE_SERVICE_ROLE_KEY only in Supabase Edge Function secrets. Never put it in GitHub, HTML, or browser JavaScript.
+5. In Supabase Authentication → URL Configuration, set the Site URL and allowed redirect URL to the deployed GitHub Pages address so invitation links return to the application.
+
+The browser import performs a Preview before submission. The Edge Function independently verifies the caller's active ADMIN profile; the browser cannot create accounts using the service-role key.
