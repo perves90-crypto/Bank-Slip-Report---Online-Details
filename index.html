@@ -83,6 +83,12 @@ tbody tr:hover{background:#f0f6ff}
 .menu-item+.menu-item{margin-top:3px}.menu-item:hover{background:#f2f6fd}.menu-item.active{background:#eaf1ff;color:#1d55b5}
 .menu-icon{display:grid;place-items:center;width:27px;height:27px;flex:0 0 27px;border-radius:7px;background:#f0f4fa;color:#35618f;font-size:16px}.menu-item.active .menu-icon{background:#d8e6ff;color:#1d55b5}.menu-arrow{margin-left:auto;font-size:19px;color:#94a3b8}
 @media(max-width:480px){.dashboard-menu-bar{padding:9px 10px}.dashboard-title{font-size:15px}.menu-toggle{padding:8px 11px}}
+
+/* Nested Payment Entry menu: show the verification page only after selection */
+.menu-parent{justify-content:flex-start}.menu-parent[aria-expanded="true"] .menu-arrow{transform:rotate(180deg)}
+.submenu{margin:3px 0 7px 36px;padding:4px 0 4px 9px;border-left:2px solid #d8e6ff}.submenu.hide{display:none}
+.submenu-item{display:flex;align-items:center;gap:9px;width:100%;padding:10px 9px;border:0;border-radius:7px;background:#f5f8ff;color:#2454a0;text-align:left;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.submenu-item:hover,.submenu-item.active{background:#e5eeff;color:#17469b}.submenu-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#3478e5}
 </style>
 </head>
 <body>
@@ -114,7 +120,10 @@ tbody tr:hover{background:#f0f6ff}
   <button type="button" class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="menuPanel"><span class="hamburger" aria-hidden="true"><i></i><i></i><i></i></span><span>Menu</span></button>
  </div>
  <nav class="menu-panel hide" id="menuPanel" aria-label="Dashboard Menu">
-  <button class="menu-item active" data-tab="entry"><span class="menu-icon">＋</span><span>Payment Entry</span><span class="menu-arrow">›</span></button>
+  <button type="button" class="menu-item menu-parent" id="paymentEntryMenu" aria-expanded="false" aria-controls="paymentEntrySubmenu"><span class="menu-icon">＋</span><span>Payment Entry</span><span class="menu-arrow">⌄</span></button>
+  <div class="submenu hide" id="paymentEntrySubmenu">
+   <button type="button" class="submenu-item" data-tab="entry"><span class="submenu-dot"></span><span>Payment Information যাচাই করুন</span></button>
+  </div>
   <button class="menu-item" data-tab="reports"><span class="menu-icon">▤</span><span>Reports & Export</span><span class="menu-arrow">›</span></button>
   <button class="menu-item" data-tab="dbmanage"><span class="menu-icon">♙</span><span>DB Management</span><span class="menu-arrow">›</span></button>
   <button class="menu-item" data-tab="masters"><span class="menu-icon">▦</span><span>Master Data</span><span class="menu-arrow">›</span></button>
@@ -394,10 +403,13 @@ function render(){renderAudit();if(typeof renderDbManagement==="function")render
 }
 function money(v){return Math.round(Number(v)||0).toLocaleString("en-IN",{maximumFractionDigits:0})}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-const menuToggle=$("menuToggle"),menuPanel=$("menuPanel");
+const menuToggle=$("menuToggle"),menuPanel=$("menuPanel"),paymentEntryMenu=$("paymentEntryMenu"),paymentEntrySubmenu=$("paymentEntrySubmenu");
 function closeDashboardMenu(){menuPanel.classList.add("hide");menuToggle.setAttribute("aria-expanded","false")}
 menuToggle.addEventListener("click",()=>{const opening=menuPanel.classList.contains("hide");menuPanel.classList.toggle("hide",!opening);menuToggle.setAttribute("aria-expanded",String(opening))});
-document.querySelectorAll(".menu-item").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".menu-item").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".page").forEach(x=>x.classList.toggle("hide",x.id!==b.dataset.tab));closeDashboardMenu();if(b.dataset.tab==="reports")render()}));
+paymentEntryMenu.addEventListener("click",()=>{const opening=paymentEntrySubmenu.classList.contains("hide");paymentEntrySubmenu.classList.toggle("hide",!opening);paymentEntryMenu.classList.toggle("active",opening);paymentEntryMenu.setAttribute("aria-expanded",String(opening))});
+function openDashboardPage(tab,button){document.querySelectorAll(".page").forEach(x=>x.classList.toggle("hide",x.id!==tab));document.querySelectorAll(".menu-item,.submenu-item").forEach(x=>x.classList.toggle("active",x===button));closeDashboardMenu();if(tab==="reports")render()}
+document.querySelectorAll(".menu-item[data-tab]").forEach(b=>b.addEventListener("click",()=>openDashboardPage(b.dataset.tab,b)));
+document.querySelectorAll(".submenu-item[data-tab]").forEach(b=>b.addEventListener("click",()=>openDashboardPage(b.dataset.tab,b)));
 document.addEventListener("click",e=>{if(!e.target.closest(".dashboard-menu-wrap"))closeDashboardMenu()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDashboardMenu()});
 document.querySelectorAll(".quick-date").forEach(btn=>btn.addEventListener("click",()=>{const now=new Date(),today=now.toISOString().slice(0,10),y=new Date(now);y.setDate(y.getDate()-1);const yesterday=y.toISOString().slice(0,10);const first=new Date(now.getFullYear(),now.getMonth(),1).toISOString().slice(0,10);const range=btn.dataset.range;if(range==="today"){$("fromDate").value=today;$("toDate").value=today}else if(range==="yesterday"){$("fromDate").value=yesterday;$("toDate").value=yesterday}else if(range==="month"){$("fromDate").value=first;$("toDate").value=today}else{$("fromDate").value="";$("toDate").value=""}render()}));$("printReportBtn").addEventListener("click",()=>{render();window.print()});$("auditSearchBtn").addEventListener("click",renderAudit);$("auditResetBtn").addEventListener("click",()=>{$("auditActionFilter").value="";$("auditEmployeeFilter").value="";$("auditFromFilter").value="";$("auditToFilter").value="";$("auditDealerFilter").value="";renderAudit()});$("filterBtn").addEventListener("click",render);$("resetFilter").addEventListener("click",()=>{$("fromDate").value="";$("toDate").value="";$("filterCode").value="";$("filterDBPoint").value="";$("filterBank").value="";$("filterMode").value="";render()});
