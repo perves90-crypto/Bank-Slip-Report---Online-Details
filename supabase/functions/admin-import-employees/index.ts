@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
       if (!["ACTIVE", "INACTIVE"].includes(row.status)) throw new Error(`Invalid Status for ${row.employee_id}. Use Active or Inactive.`);
       if (seen.has(row.employee_id.toLowerCase())) throw new Error(`Duplicate Employee ID in file: ${row.employee_id}`);
       seen.add(row.employee_id.toLowerCase());
-      for (const key of ["region", "area", "db_point", "db_code", "mobile_number"]) row[key] = row[key] == null ? null : String(row[key]).trim() || null;
+      for (const key of ["region", "area", "db_point", "db_name", "db_code", "mobile_number"]) row[key] = row[key] == null ? null : String(row[key]).trim() || null;
       if (row.status === "ACTIVE" && !row.email) {
         const { data: existing } = await admin.from("profiles").select("user_id").eq("employee_id", row.employee_id).maybeSingle();
         if (!existing) throw new Error(`Email is required for a new active employee: ${row.employee_id}`);
@@ -97,6 +97,7 @@ Deno.serve(async (req) => {
         region: row.region,
         area: row.area,
         db_point: row.db_point,
+        db_name: row.db_name,
         db_code: row.db_code,
         mobile_number: row.mobile_number,
         is_active: active,
