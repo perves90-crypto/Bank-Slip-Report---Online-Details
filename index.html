@@ -70,6 +70,19 @@ tbody tr:hover{background:#f0f6ff}
 }
 /* Payment entry: keep requested field pairs side-by-side on mobile too */
 @media(max-width:760px){.grid.payment-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid.payment-grid>.field{min-width:0}}
+
+/* Compact dashboard header with a three-line expandable navigation menu */
+.dashboard-menu-wrap{position:relative;margin:0 0 16px;z-index:20}
+.dashboard-menu-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border:1px solid #e1e8f0;border-radius:11px;padding:10px 13px;box-shadow:0 2px 9px #142b4a08}
+.dashboard-title{display:flex;align-items:center;gap:9px;font-size:16px;font-weight:800;color:#142b4a}
+.dashboard-title-mark{display:grid;place-items:center;width:29px;height:29px;border-radius:8px;background:#eaf1ff;color:#2563eb;font-size:18px}
+.menu-toggle{display:flex;align-items:center;gap:8px;border:0;border-radius:8px;background:#2563eb;color:#fff;padding:9px 13px;font:700 12px inherit;cursor:pointer;box-shadow:0 2px 5px #2563eb30}
+.hamburger{display:flex;flex-direction:column;gap:4px;width:17px}.hamburger i{display:block;width:17px;height:2px;border-radius:2px;background:#fff}
+.menu-panel{position:absolute;right:0;top:calc(100% + 7px);width:min(290px,100%);padding:7px;background:#fff;border:1px solid #dce5ef;border-radius:11px;box-shadow:0 12px 28px #102a4326;z-index:50}
+.menu-panel.hide{display:none}.menu-item{display:flex;align-items:center;gap:10px;width:100%;padding:11px 10px;border:0;border-radius:7px;background:#fff;color:#334a65;text-align:left;font:650 13px inherit;cursor:pointer}
+.menu-item+.menu-item{margin-top:3px}.menu-item:hover{background:#f2f6fd}.menu-item.active{background:#eaf1ff;color:#1d55b5}
+.menu-icon{display:grid;place-items:center;width:27px;height:27px;flex:0 0 27px;border-radius:7px;background:#f0f4fa;color:#35618f;font-size:16px}.menu-item.active .menu-icon{background:#d8e6ff;color:#1d55b5}.menu-arrow{margin-left:auto;font-size:19px;color:#94a3b8}
+@media(max-width:480px){.dashboard-menu-bar{padding:9px 10px}.dashboard-title{font-size:15px}.menu-toggle{padding:8px 11px}}
 </style>
 </head>
 <body>
@@ -95,13 +108,19 @@ tbody tr:hover{background:#f0f6ff}
  <h3>Recent Collection Dates</h3>
  <div id="dashDateRows" class="top-online-list"><div class="empty">কোনো Payment Entry নেই</div></div>
 </section>
-<nav class="tabs">
- <button class="tab active" data-tab="entry">Payment Entry</button>
- <button class="tab" data-tab="reports">Reports & Export</button>
- <button class="tab" data-tab="dbmanage">DB Management</button>
- <button class="tab" data-tab="masters">Master Data</button>
- <button class="tab" data-tab="access">Roles & Access</button>
-</nav>
+<div class="dashboard-menu-wrap">
+ <div class="dashboard-menu-bar">
+  <div class="dashboard-title"><span class="dashboard-title-mark">▦</span><span>Dashboard</span></div>
+  <button type="button" class="menu-toggle" id="menuToggle" aria-expanded="false" aria-controls="menuPanel"><span class="hamburger" aria-hidden="true"><i></i><i></i><i></i></span><span>Menu</span></button>
+ </div>
+ <nav class="menu-panel hide" id="menuPanel" aria-label="Dashboard Menu">
+  <button class="menu-item active" data-tab="entry"><span class="menu-icon">＋</span><span>Payment Entry</span><span class="menu-arrow">›</span></button>
+  <button class="menu-item" data-tab="reports"><span class="menu-icon">▤</span><span>Reports & Export</span><span class="menu-arrow">›</span></button>
+  <button class="menu-item" data-tab="dbmanage"><span class="menu-icon">♙</span><span>DB Management</span><span class="menu-arrow">›</span></button>
+  <button class="menu-item" data-tab="masters"><span class="menu-icon">▦</span><span>Master Data</span><span class="menu-arrow">›</span></button>
+  <button class="menu-item" data-tab="access"><span class="menu-icon">⚙</span><span>Roles & Access</span><span class="menu-arrow">›</span></button>
+ </nav>
+</div>
 <section id="entry" class="page">
  <div class="panel">
   <h2>১. WhatsApp Message Paste করুন</h2>
@@ -375,7 +394,12 @@ function render(){renderAudit();if(typeof renderDbManagement==="function")render
 }
 function money(v){return Math.round(Number(v)||0).toLocaleString("en-IN",{maximumFractionDigits:0})}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".page").forEach(x=>x.classList.toggle("hide",x.id!==b.dataset.tab));if(b.dataset.tab==="reports")render()}));
+const menuToggle=$("menuToggle"),menuPanel=$("menuPanel");
+function closeDashboardMenu(){menuPanel.classList.add("hide");menuToggle.setAttribute("aria-expanded","false")}
+menuToggle.addEventListener("click",()=>{const opening=menuPanel.classList.contains("hide");menuPanel.classList.toggle("hide",!opening);menuToggle.setAttribute("aria-expanded",String(opening))});
+document.querySelectorAll(".menu-item").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".menu-item").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".page").forEach(x=>x.classList.toggle("hide",x.id!==b.dataset.tab));closeDashboardMenu();if(b.dataset.tab==="reports")render()}));
+document.addEventListener("click",e=>{if(!e.target.closest(".dashboard-menu-wrap"))closeDashboardMenu()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDashboardMenu()});
 document.querySelectorAll(".quick-date").forEach(btn=>btn.addEventListener("click",()=>{const now=new Date(),today=now.toISOString().slice(0,10),y=new Date(now);y.setDate(y.getDate()-1);const yesterday=y.toISOString().slice(0,10);const first=new Date(now.getFullYear(),now.getMonth(),1).toISOString().slice(0,10);const range=btn.dataset.range;if(range==="today"){$("fromDate").value=today;$("toDate").value=today}else if(range==="yesterday"){$("fromDate").value=yesterday;$("toDate").value=yesterday}else if(range==="month"){$("fromDate").value=first;$("toDate").value=today}else{$("fromDate").value="";$("toDate").value=""}render()}));$("printReportBtn").addEventListener("click",()=>{render();window.print()});$("auditSearchBtn").addEventListener("click",renderAudit);$("auditResetBtn").addEventListener("click",()=>{$("auditActionFilter").value="";$("auditEmployeeFilter").value="";$("auditFromFilter").value="";$("auditToFilter").value="";$("auditDealerFilter").value="";renderAudit()});$("filterBtn").addEventListener("click",render);$("resetFilter").addEventListener("click",()=>{$("fromDate").value="";$("toDate").value="";$("filterCode").value="";$("filterDBPoint").value="";$("filterBank").value="";$("filterMode").value="";render()});
 
 function blobToDataURL(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})}
