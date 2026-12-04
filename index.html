@@ -93,7 +93,7 @@ tbody tr:hover{background:#f0f6ff}
 </head>
 <body>
 <header class="top"><div class="brand">DB PAYMENT MANAGEMENT</div><div class="sub">DISTRIBUTOR BANK PAYMENT • ONLINE DETAILS & REPORTS</div></header>
-<div id="loginGate"><div class="loginbox" id="authBox"><h2>Admin Login</h2><p class="muted">Supabase Authentication দিয়ে নিরাপদভাবে প্রবেশ করুন। Employee ID/Password Excel Import এই লগইনে ব্যবহার করা হবে না।</p><div class="field"><label>Admin Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="Admin account email"></div><div class="field"><label>Password</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Password"></div><div class="actions"><button class="btn" id="loginBtn">Secure Login</button></div><div id="loginStatus" class="status muted">প্রথমে Supabase Authentication-এ Admin User তৈরি করে profiles টেবিলে ADMIN Profile যুক্ত করতে হবে।</div><p class="muted">এই পর্যায়ে শুধু Admin Console চালু হচ্ছে। Payment ও অন্যান্য তথ্য এখনো Central Database-এ সংযুক্ত নয়।</p></div></div><main class="wrap">
+<div id="loginGate"><div class="loginbox" id="authBox"><h2>Secure Employee Login</h2><p class="muted">ADMIN, RSM, ASM ও SO কর্মীরা তাদের Supabase Auth Email ও Password দিয়ে প্রবেশ করুন। Employee ID/Password Excel Import এই লগইনে ব্যবহার করা হবে না।</p><div class="field"><label>Login Email</label><input id="loginEmail" type="email" autocomplete="username" placeholder="আপনার Login Email"></div><div class="field"><label>Password</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Password"></div><div class="actions"><button class="btn" id="loginBtn">Secure Login</button></div><div id="loginStatus" class="status muted">প্রথমে Supabase Authentication-এ User তৈরি করে profiles টেবিলে Active Role Profile যুক্ত থাকতে হবে।</div><p class="muted">এই পর্যায়ে শুধু Admin Console চালু হচ্ছে। Payment ও অন্যান্য তথ্য এখনো Central Database-এ সংযুক্ত নয়।</p></div></div><main class="wrap">
 <div class="notice"><b>Local System:</b> Payment, Master ও Slip এই Browser-এ সংরক্ষিত হয়। Login ও Role অনুযায়ী UI/রিপোর্ট সীমাবদ্ধ করা হয়েছে; এটি Server-level security নয়। নিয়মিত Backup রাখুন। <button class="btn secondary" id="logoutBtn" style="float:right;padding:5px 10px">Logout</button><span id="sessionLabel"></span></div>
 <div class="stats">
  <div class="stat"><small>মোট এন্ট্রি</small><strong id="totalCount">0</strong></div>
@@ -623,11 +623,24 @@ function setDistributorSelectionByCurrentCode(){const r=records.find(x=>x.id===e
 
 async function hashText(value){if(!window.crypto?.subtle?.digest)throw new Error("এই Browser-এ Secure SHA-256 সুবিধা নেই। Chrome/Edge-এ HTTPS লিংক খুলে আবার চেষ্টা করুন।");const bytes=new TextEncoder().encode(String(value));const digest=await window.crypto.subtle.digest("SHA-256",bytes);return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,"0")).join("")}
 const SESSION_TIMEOUT_MS=30*60*1000;const SESSION_STORE="db_payment_session_v1";let sessionTimeoutHandle=null;function clearSessionTimer(){if(sessionTimeoutHandle!==null){clearTimeout(sessionTimeoutHandle);sessionTimeoutHandle=null}}function clearSavedSession(){try{sessionStorage.removeItem(SESSION_STORE)}catch(e){}}function lockSession(){if(!currentUser)return;const lockedId=currentUser.employeeId;currentUser=null;clearSessionTimer();clearSavedSession();$("loginGate").style.display="flex";$("loginId").value=lockedId;$("loginPass").value="";$("sessionLabel").textContent="";$("loginStatus").textContent="নিরাপত্তার জন্য ৩০ মিনিট নিষ্ক্রিয় থাকায় Session Lock হয়েছে। Password দিয়ে আবার Login করুন।";$("loginStatus").className="status bad";$("loginPass").focus()}function resetSessionTimer(){if(!currentUser)return;try{sessionStorage.setItem(SESSION_STORE,JSON.stringify({employeeId:currentUser.employeeId,lastActive:Date.now()}))}catch(e){}clearSessionTimer();sessionTimeoutHandle=setTimeout(lockSession,SESSION_TIMEOUT_MS)}["pointerdown","keydown","touchstart","click","wheel"].forEach(eventName=>document.addEventListener(eventName,()=>{if(currentUser)resetSessionTimer()},{passive:true}));
-async function loadAdminProfile(userId){
+async function loadActiveProfile(userId){
  const {data,error}=await window.supabaseClient.from("profiles").select("*").eq("user_id",userId).eq("is_active",true).maybeSingle();
- if(error)throw error;if(!data)throw new Error("এই Auth User-এর Active Profile পাওয়া যায়নি। profiles টেবিলে ADMIN Role ও Active Status যাচাই করুন।");
- if(data.role!=="ADMIN")throw new Error("এই অ্যাকাউন্ট ADMIN নয়। Admin Console ব্যবহারের অনুমতি নেই।");
+ if(error)throw error;
+ if(!data)throw new Error("এই Auth User-এর Active Profile পাওয়া যায়নি। profiles টেবিলে Role ও Active Status যাচাই করুন।");
+ if(!["ADMIN","RSM","ASM","SO"].includes(data.role))throw new Error("এই Role-এর Login এখন চালু নেই।");
  return data;
+}
+function renderRoleLanding(profile){
+ const scope=profile.role==="RSM"
+  ? "আপনার নির্ধারিত Region: "+(profile.region||"সেট করা নেই")
+  : profile.role==="ASM"
+   ? "আপনার নির্ধারিত Region / Area: "+(profile.region||"সেট করা নেই")+" / "+(profile.area||"সেট করা নেই")
+   : "আপনার নির্ধারিত DB Point: "+(profile.db_point||"সেট করা নেই")+"। SO-এর জন্য Distributor Assignment-ও প্রয়োজন।";
+ const roleName={RSM:"Regional Sales Manager",ASM:"Area Sales Manager",SO:"Sales Officer"}[profile.role]||profile.role;
+ $("authBox").innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><h2 style="margin:0">${roleName} Login সফল</h2><p class="muted" style="margin:5px 0">Welcome, ${esc(profile.employee_name)} • ${esc(profile.role)}</p></div><button class="btn secondary" id="roleLogout">Logout</button></div>
+ <div class="panel" style="margin-top:16px"><h3>আপনার Access Scope</h3><p>${esc(scope)}</p><p class="muted">আপনার Role যাচাই করে Supabase থেকে Active Profile লোড হয়েছে।</p></div>
+ <div class="notice" style="margin-top:12px">কেন্দ্রীয় Payment Entry ও Reports এখনো এই অ্যাপের সঙ্গে সংযুক্ত করা হয়নি। এই Login সফল হওয়া মানে রিপোর্ট/Payment ফিচার চালু হয়েছে—এমন নয়।</div>`;
+ $("roleLogout").addEventListener("click",async()=>{await window.supabaseClient.auth.signOut();location.reload()});
 }
 function renderAdminConsole(profile){
  const box=$("authBox");
@@ -682,7 +695,9 @@ async function performLogin(){
   if(!window.supabaseClient)throw new Error("Supabase Client লোড হয়নি। Internet connection ও supabase-config.js পরীক্ষা করুন।");
   const email=$("loginEmail").value.trim(),password=$("loginPass").value;if(!email||!password)throw new Error("Admin Email ও Password দিন।");
   const {data,error}=await window.supabaseClient.auth.signInWithPassword({email,password});if(error)throw error;
-  const profile=await loadAdminProfile(data.user.id);$("loginStatus").textContent="Login সফল। Admin Console প্রস্তুত হচ্ছে…";$("loginStatus").className="status good";renderAdminConsole(profile);
+  const profile=await loadActiveProfile(data.user.id);
+  if(profile.role==="ADMIN"){ $("loginStatus").textContent="Login সফল। Admin Console প্রস্তুত হচ্ছে…";$("loginStatus").className="status good";renderAdminConsole(profile); }
+  else { renderRoleLanding(profile); }
  }catch(e){$("loginStatus").textContent=e.message||"Login ব্যর্থ হয়েছে।";$("loginStatus").className="status bad";if(window.supabaseClient)await window.supabaseClient.auth.signOut()}
  finally{if($("loginBtn")){$("loginBtn").disabled=false;$("loginBtn").textContent="Secure Login"}loginInProgress=false}
 }
@@ -692,7 +707,7 @@ $("loginEmail").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefa
 async function restoreAdminSession(){
  if(!window.supabaseClient)return;
  const {data}=await window.supabaseClient.auth.getSession();if(!data.session)return;
- try{const profile=await loadAdminProfile(data.session.user.id);renderAdminConsole(profile)}catch(e){$("loginStatus").textContent=e.message; $("loginStatus").className="status bad";await window.supabaseClient.auth.signOut()}
+ try{const profile=await loadActiveProfile(data.session.user.id);if(profile.role==="ADMIN")renderAdminConsole(profile);else renderRoleLanding(profile)}catch(e){$("loginStatus").textContent=e.message; $("loginStatus").className="status bad";await window.supabaseClient.auth.signOut()}
 }
 restoreAdminSession();
 render();
