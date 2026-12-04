@@ -29,9 +29,18 @@ Deno.serve(async (req) => {
     if (authError || !authData.user) return reply({ error: "Invalid or expired session." }, 401);
 
     const { data: caller, error: callerError } = await admin.from("profiles")
-      .select("role,is_active").eq("user_id", authData.user.id).maybeSingle();
-    if (callerError || caller?.role !== "ADMIN" || caller?.is_active !== true) {
-      return reply({ error: "Only an active ADMIN can import employees." }, 403);
+      .select("user_id,employee_id,role,is_active").eq("user_id", authData.user.id).maybeSingle();
+    if (callerError) {
+      console.error("Admin profile lookup failed:", callerError.message, "auth user:", authData.user.id);
+      return reply({ error: "ADMIN_PROFILE_LOOKUP_FAILED: " + callerError.message }, 403);
+    }
+    if (!caller) {
+      console.error("No profile found for authenticated user:", authData.user.id);
+      return reply({ error: "ADMIN_PROFILE_NOT_FOUND: Auth UID " + authData.user.id }, 403);
+    }
+    if (caller.role !== "ADMIN" || caller.is_active !== true) {
+      console.error("Authenticated user is not active ADMIN:", JSON.stringify({ auth_uid: authData.user.id, profile_uid: caller.user_id, role: caller.role, is_active: caller.is_active }));
+      return reply({ error: "ADMIN_ROLE_CHECK_FAILED: role=" + caller.role + ", is_active=" + caller.is_active + ", auth_uid=" + authData.user.id }, 403);
     }
 
     const payload = await req.json();
