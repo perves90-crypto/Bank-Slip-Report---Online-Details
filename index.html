@@ -660,6 +660,7 @@ function renderAdminConsole(profile){
   catch(err){status.textContent=err.message||"Profile তৈরি করা যায়নি।";status.className="status bad"}finally{btn.disabled=false}
  });
  refreshAdminProfiles();
+ refreshDemoEmployees();
 }
 async function refreshDemoEmployees(){
  const body=$("demoProfileRows");if(!body)return;
