@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
     const payload = await req.json();
     const mode = payload.mode;
     const rows = payload.rows;
-    if (!["changes", "full"].includes(mode) || !Array.isArray(rows) || rows.length < 1 || rows.length > 2000) {
+    if (!["changes", "full", "demo"].includes(mode) || !Array.isArray(rows) || rows.length < 1 || rows.length > 2000) {
       return reply({ error: "Invalid import mode or row count. Upload between 1 and 2000 rows." }, 400);
     }
 
@@ -54,11 +54,35 @@ Deno.serve(async (req) => {
       if (seen.has(row.employee_id.toLowerCase())) throw new Error(`Duplicate Employee ID in file: ${row.employee_id}`);
       seen.add(row.employee_id.toLowerCase());
       for (const key of ["region", "area", "db_point", "db_name", "db_code", "mobile_number"]) row[key] = row[key] == null ? null : String(row[key]).trim() || null;
-      if (row.status === "ACTIVE" && !row.email) {
+      if (mode !== "demo" && row.status === "ACTIVE" && !row.email) {
         const { data: existing } = await admin.from("profiles").select("user_id").eq("employee_id", row.employee_id).maybeSingle();
         if (!existing) throw new Error(`Email is required for a new active employee: ${row.employee_id}`);
       }
       if (row.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(row.email)) throw new Error(`Invalid email for ${row.employee_id}`);
+    }
+
+    if (mode === "demo") {
+      const { data: existingDemo, error: demoReadError } = await admin.from("demo_employees").select("employee_id");
+      if (demoReadError) throw new Error("Demo table is not ready. Run the demo setup SQL first: " + demoReadError.message);
+      const oldIds = new Set((existingDemo || []).map((p: any) => String(p.employee_id).toLowerCase()));
+      const demoRows = rows.map((row: any) => ({
+        employee_id: row.employee_id,
+        employee_name: row.employee_name,
+        role: row.role,
+        region: row.region,
+        area: row.area,
+        db_point: row.db_point,
+        db_name: row.db_name,
+        db_code: row.db_code,
+        mobile_number: row.mobile_number,
+        status: row.status || "ACTIVE",
+        is_demo: true,
+        updated_at: new Date().toISOString(),
+      }));
+      const { error: demoSaveError } = await admin.from("demo_employees").upsert(demoRows, { onConflict: "employee_id" });
+      if (demoSaveError) throw demoSaveError;
+      const created = demoRows.filter((r: any) => !oldIds.has(r.employee_id.toLowerCase())).length;
+      return reply({ success: true, mode, results: { created, updated: demoRows.length - created, inactivated: 0, unchanged: 0 }, message: "Demo employees saved separately. No Auth users or email invitations were created." });
     }
 
     const results = { created: 0, updated: 0, inactivated: 0, unchanged: 0, errors: [] as string[] };
