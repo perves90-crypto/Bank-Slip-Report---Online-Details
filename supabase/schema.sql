@@ -286,3 +286,27 @@ using (bucket_id='bank-slips' and (storage.foldername(name))[1] = auth.uid()::te
 
 -- Safe upgrade for existing projects.
 alter table public.profiles add column if not exists db_name text;
+
+
+-- Isolated demo employee master. These rows never create Auth users or affect real profiles/payments.
+create table if not exists public.demo_employees (
+  employee_id text primary key,
+  employee_name text not null,
+  role text not null check (role in ('RSM','ASM','SO','DB')),
+  region text,
+  area text,
+  db_point text,
+  db_name text,
+  db_code text,
+  mobile_number text,
+  status text not null default 'ACTIVE' check (status in ('ACTIVE','INACTIVE')),
+  is_demo boolean not null default true check (is_demo = true),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.demo_employees enable row level security;
+drop policy if exists "admin manages demo employees" on public.demo_employees;
+create policy "admin manages demo employees" on public.demo_employees
+for all to authenticated
+using (public.current_user_role() = 'ADMIN')
+with check (public.current_user_role() = 'ADMIN');
