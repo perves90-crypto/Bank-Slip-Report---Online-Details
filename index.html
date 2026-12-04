@@ -641,7 +641,7 @@ function renderAdminConsole(profile){
   <div class="panel" style="margin-top:12px;padding:13px"><h3 style="margin:0 0 8px">Manual Employee Profile (Existing Auth UID)</h3><p class="muted">এই পদ্ধতি শুধু আগে থেকে তৈরি Auth User-এর Profile যুক্ত/সংশোধনের জন্য। নতুন কর্মীর Bulk Import-এর জন্য উপরের Excel Import ব্যবহার করুন।</p>
   <form id="profileCreateForm"><div class="field"><label>Auth User UID</label><input name="user_id" required placeholder="Supabase Auth User UUID"></div><div class="field"><label>Employee ID</label><input name="employee_id" required></div><div class="field"><label>Employee Name</label><input name="employee_name" required></div><div class="field"><label>Role</label><select name="role" required><option value="RSM">RSM</option><option value="ASM">ASM</option><option value="SO">SO</option><option value="DB">DB</option></select></div><div class="field"><label>Region</label><input name="region"></div><div class="field"><label>Area</label><input name="area"></div><div class="field"><label>DB Point</label><input name="db_point"></div><div class="field"><label>DB Code</label><input name="db_code"></div><div class="field"><label>Mobile Number</label><input name="mobile_number" inputmode="tel"></div><div class="actions"><button class="btn green" type="submit">Create Employee Profile</button><button class="btn secondary" type="button" id="reloadProfiles">Refresh List</button></div><div id="profileStatus" class="status muted"></div></form></div>
   <div class="panel" style="padding:13px"><h3 style="margin:0 0 8px">Employee List</h3><div class="tablewrap"><table style="min-width:650px"><thead><tr><th>Employee ID</th><th>Name</th><th>Role</th><th>Region</th><th>Area</th><th>Status</th><th>Action</th></tr></thead><tbody id="profileRows"><tr><td colspan="7">Loading…</td></tr></tbody></table></div></div>
- <p class="muted">নিরাপত্তা: Profile visibility ও পরিবর্তন Supabase RLS দ্বারা নিয়ন্ত্রিত। এই Console এখনো Payment CRUD বা Slip Storage চালু করে না।</p>`;
+ <div class="panel" style="padding:13px;margin-top:12px"><h3 style="margin:0 0 8px">Demo Employee List (কাল্পনিক)</h3><div class="tablewrap"><table style="min-width:600px"><thead><tr><th>Employee ID</th><th>Name</th><th>Role</th><th>Region</th><th>Status</th></tr></thead><tbody id="demoProfileRows"><tr><td colspan="5">Loading…</td></tr></tbody></table></div></div><p class="muted">নিরাপত্তা: Profile visibility ও পরিবর্তন Supabase RLS দ্বারা নিয়ন্ত্রিত। Demo কর্মীরা আলাদা টেবিলে থাকে; বাস্তব Login বা Payment-এ যুক্ত হয় না।</p>`;
  let pendingEmployeeImportRows=[];
   const importStatus=$("employeeImportStatus");
   function employeeCell(v){if(v==null)return "";if(typeof v==="object"&&v.text)return String(v.text).trim();if(typeof v==="object"&&v.richText)return v.richText.map(x=>x.text).join("").trim();return String(v).trim()}
@@ -660,6 +660,12 @@ function renderAdminConsole(profile){
   catch(err){status.textContent=err.message||"Profile তৈরি করা যায়নি।";status.className="status bad"}finally{btn.disabled=false}
  });
  refreshAdminProfiles();
+}
+async function refreshDemoEmployees(){
+ const body=$("demoProfileRows");if(!body)return;
+ const {data,error}=await window.supabaseClient.from("demo_employees").select("employee_id,employee_name,role,region,status").order("employee_id");
+ if(error){body.innerHTML='<tr><td colspan="5">'+esc(error.message)+'</td></tr>';return}
+ body.innerHTML=(data||[]).map(p=>'<tr><td>'+esc(p.employee_id)+'</td><td>'+esc(p.employee_name)+'</td><td>'+esc(p.role)+'</td><td>'+esc(p.region||'')+'</td><td>'+esc(p.status)+'</td></tr>').join('')||'<tr><td colspan="5">এখনো Demo Import হয়নি</td></tr>';
 }
 async function refreshAdminProfiles(){
  const body=$("profileRows");if(!body)return;body.innerHTML='<tr><td colspan="7">Loading…</td></tr>';
